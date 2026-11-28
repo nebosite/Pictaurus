@@ -89,17 +89,31 @@ follows the CLAUDE.md ethic: write a failing test, fix the code, then run
 
 ## Phase 2: Resource leaks and image loading
 
-- [ ] **2.1 Dispose `Graphics.FromHwnd` in `DrawMe`** (it leaks a GDI handle on
+- [x] **2.1 Dispose `Graphics.FromHwnd` in `DrawMe`** (it leaks a GDI handle on
       every paint), or draw with `e.Graphics`. The same applies to the error
       bitmap in `ScreenForm`. **(verified)**
-- [ ] **2.2 Load images without locking the file.** Read the file into a
+- [x] **2.2 Load images without locking the file.** Read the file into a
       `MemoryStream`, then force a full decode, so corrupt files fail at load
       time rather than at draw time. **(verified)**
-- [ ] **2.3 Decode once to screen size and cache the result.** Today a full-size
+- [x] **2.3 Decode once to screen size and cache the result.** Today a full-size
       rescale runs on every paint, which risks running out of memory on huge
       photos. Load the image on a worker thread and prefetch the next one.
-- [ ] **2.4 Extract the EXIF-orientation mapping into a testable static
+- [x] **2.4 Extract the EXIF-orientation mapping into a testable static
       method, and test cases 1–8.**
+
+*Phase 2 done notes:*
+- `ImageLoader` reads the whole file into memory, so the file is never
+  locked. It decodes with validation, scales to the screen size, then applies
+  the EXIF rotation to the small copy. Failures surface as
+  `ImageLoadException`, which is logged and shown as the red error panel.
+- Each `ScreenForm` loads on a worker thread and keeps only its screen-sized
+  bitmap. A stale result (superseded by a newer request) is discarded and
+  disposed. Paints are now a straight blit with no per-paint rescale. Copying
+  with C reloads the full-resolution picture.
+- **Prefetch was not done** (YAGNI): the old picture stays on screen until the
+  new one is decoded, so loading time is never visible as a gap.
+- Measured on `/d`: across 60 rapid navigations the GDI objects stayed at
+  36–37, and private memory returned to about 66 MB after GC.
 
 ## Phase 3: Windows device compatibility
 

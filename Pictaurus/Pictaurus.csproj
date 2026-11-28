@@ -77,7 +77,10 @@
     <Compile Include="ConsolidatedViewer.cs" />
     <Compile Include="Log.cs" />
     <Compile Include="CommandLine.cs" />
+    <Compile Include="ExifOrientation.cs" />
     <Compile Include="FileSystem.cs" />
+    <Compile Include="ImageLoader.cs" />
+    <Compile Include="ImageLoadException.cs" />
     <Compile Include="IClock.cs" />
     <Compile Include="IFileSystem.cs" />
     <Compile Include="ImageFit.cs" />

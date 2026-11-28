@@ -56,8 +56,7 @@ namespace Pictaurus
             if (picture == null || _forms.Count == 0) return; // nothing found yet: try again next tick
 
             ScreenForm form = _forms[_nextForm];
-            form.ShowPicture(picture);
-            DrawMe(form.DisplayPanel);
+            form.ShowPicture(picture); // loads in the background and draws when ready
             _lastDrawnForm = _nextForm;
             _nextForm = (_nextForm + 1) % _forms.Count;
 
@@ -81,11 +80,13 @@ namespace Pictaurus
 
             try
             {
+                // The bitmap was loaded at this panel's size, so normally this is a straight copy.
+                // If the panel has just been resized, GDI+ stretches it until the reload arrives.
                 using (Graphics g = Graphics.FromHwnd(displayPanel.Handle))
-                using (var displayBitmap = new Bitmap(bitmap, target.Size))
                 {
                     g.Clear(BackgroundColor);
-                    g.DrawImage(displayBitmap, target.Location);
+                    if (target.Size == bitmap.Size) g.DrawImageUnscaled(bitmap, target.Location);
+                    else g.DrawImage(bitmap, target);
 
                     if (_playback.IsPaused && parentForm.CurrentPicture != null)
                     {
@@ -139,12 +140,19 @@ namespace Pictaurus
         void CopyCurrentPicture()
         {
             if (_lastDrawnForm < 0) return;
-            Bitmap bitmap = _forms[_lastDrawnForm].GetCurrentBitmap();
-            if (bitmap == null) return;
+            Picture picture = _forms[_lastDrawnForm].CurrentPicture;
+            if (picture == null) return;
 
             try
             {
-                Clipboard.SetImage(bitmap);
+                using (Bitmap fullSize = ImageLoader.LoadFullSize(picture.Name))
+                {
+                    Clipboard.SetImage(fullSize);
+                }
+            }
+            catch (ImageLoadException e)
+            {
+                Log.Error("Couldn't copy the picture", e);
             }
             catch (ExternalException e)
             {

@@ -9,6 +9,7 @@ using System.Windows.Forms;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Pictaurus
 {
@@ -34,7 +35,6 @@ namespace Pictaurus
 
         bool IsPreviewMode = false;
         ConsolidatedViewer _masterViewer;
-        Font errorFont = new Font("Courier New", 24, FontStyle.Bold);
 
         public bool IsPaused => buttonResume.Visible;
 
@@ -169,72 +169,94 @@ namespace Pictaurus
             return _currentBitmap;
         }
 
-        /// <summary>The picture this screen is showing.</summary>
+        /// <summary>The picture this screen is showing (set once it has finished loading).</summary>
         internal Picture CurrentPicture { get; private set; }
 
+        Bitmap _currentBitmap;
+        Picture _requestedPicture;
+        int _loadVersion;
+
+        /// <summary>
+        /// Starts loading the picture on a worker thread, already scaled to this screen, and shows
+        /// it when ready. A slow file (network, OneDrive) never blocks the UI. If another picture
+        /// is requested meanwhile, the older result is thrown away.
+        /// </summary>
         internal void ShowPicture(Picture picture)
         {
-            CurrentPicture = picture;
-            SetBitmap(picture.Name);
+            _requestedPicture = picture;
+            int version = ++_loadVersion;
+            Size area = displayPanel.ClientSize;
+            string path = picture.Name;
+            if (area.Width <= 0 || area.Height <= 0) return; // nowhere to draw yet; Resize reloads it
+
+            Task.Run(() => LoadOrDescribeError(path, area)).ContinueWith(task =>
+            {
+                Bitmap bitmap = task.Result;
+                if (IsDisposed || !IsHandleCreated)
+                {
+                    bitmap?.Dispose();
+                    return;
+                }
+                try
+                {
+                    BeginInvoke((Action)(() => ApplyLoadedBitmap(version, picture, bitmap)));
+                }
+                catch (InvalidOperationException)
+                {
+                    bitmap?.Dispose(); // the form closed while the picture was loading
+                }
+            }, TaskScheduler.Default);
         }
 
-        Bitmap _currentBitmap;
-        void SetBitmap(string bitmapPath)
+        static Bitmap LoadOrDescribeError(string path, Size area)
         {
             try
             {
-                if (_currentBitmap != null) _currentBitmap.Dispose();
-                _currentBitmap = null;
-                _currentBitmap = new Bitmap(bitmapPath);
-                try
-                {           
-                    var transformation = RotateFlipType.RotateNoneFlipNone;
-                    if(_currentBitmap.PropertyIdList.Contains(0x112))
-                    {
-                        var rawOrientation = _currentBitmap.GetPropertyItem(0x112);
-                        int orientation = BitConverter.ToUInt16(rawOrientation.Value, 0);
-                        switch (orientation)
-                        {
-                            case 2: transformation = RotateFlipType.RotateNoneFlipX; break;
-                            case 3: transformation = RotateFlipType.Rotate180FlipNone; break;
-                            case 4: transformation = RotateFlipType.Rotate180FlipX; break;
-                            case 5: transformation = RotateFlipType.Rotate90FlipX; break;
-                            case 6: transformation = RotateFlipType.Rotate90FlipNone; break;
-                            case 7: transformation = RotateFlipType.Rotate270FlipX; break;
-                            case 8: transformation = RotateFlipType.Rotate270FlipNone; break;
-                        }
-
-                    }
-
-
-                    if (transformation != RotateFlipType.RotateNoneFlipNone)
-                    {
-                        _currentBitmap.RotateFlip(transformation);
-                    }
-                }
-                catch(Exception transformationError)
-                {
-                    Log.Error($"Can't apply EXIF orientation to {bitmapPath}", transformationError);
-                }
+                return ImageLoader.Load(path, area);
+            }
+            catch (ImageLoadException e)
+            {
+                Log.Error("Can't show picture", e);
+                return ImageLoader.CreateErrorImage(e.Message, area);
             }
             catch (Exception e)
             {
-                Log.Error($"Can't load {bitmapPath}", e);
-                if (_currentBitmap == null)
-                {
-                    try
-                    {
-                        _currentBitmap = new Bitmap(1700, 800);
-                        Graphics g = Graphics.FromImage(_currentBitmap);
-                        g.Clear(Color.Red);
-                        var message = $"{e.ToString()}\r\nOn image: {bitmapPath}";
-                        g.DrawString(message, errorFont, Brushes.Yellow, 10, 10, StringFormat.GenericTypographic);
-                    }
-                    catch (Exception) { }
-                }
+                // Thread boundary: anything unexpected is logged here rather than lost in the task.
+                Log.Error("Unexpected error loading " + path, e);
+                return null;
             }
         }
 
+        void ApplyLoadedBitmap(int version, Picture picture, Bitmap bitmap)
+        {
+            if (version != _loadVersion || IsDisposed)
+            {
+                bitmap?.Dispose();
+                return;
+            }
+            if (bitmap == null) return;
+
+            _currentBitmap?.Dispose();
+            _currentBitmap = bitmap;
+            CurrentPicture = picture;
+            _masterViewer.DrawMe(displayPanel);
+        }
+
+        /// <summary>Reload at the new size so the cached bitmap always matches the screen.</summary>
+        private void displayPanel_Resize(object sender, EventArgs e)
+        {
+            if (_requestedPicture != null && displayPanel.ClientSize.Width > 0 && displayPanel.ClientSize.Height > 0)
+            {
+                ShowPicture(_requestedPicture);
+            }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            _currentBitmap?.Dispose();
+            _currentBitmap = null;
+        }
 
         private void displayPanel_Layout(object sender, LayoutEventArgs e)
         {

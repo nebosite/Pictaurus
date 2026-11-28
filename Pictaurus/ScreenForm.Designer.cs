@@ -49,6 +49,7 @@
             this.displayPanel.Layout += new System.Windows.Forms.LayoutEventHandler(this.displayPanel_Layout);
             this.displayPanel.MouseClick += new System.Windows.Forms.MouseEventHandler(this.displayPanel_MouseClick);
             this.displayPanel.MouseMove += new System.Windows.Forms.MouseEventHandler(this.displayPanel_MouseMove);
+            this.displayPanel.Resize += new System.EventHandler(this.displayPanel_Resize);
             // 
             // buttonClose
             // 
