@@ -269,3 +269,38 @@ Tests to write first, in order:
       Verified live by posting messages to the app's own windows (badge click,
       I, ?, the ? button, Esc/Enter in dialogs). Opening the link itself was
       not exercised, to avoid launching a browser on the owner's machine.
+
+## Phase 7: Picture details and feedback email (2026-11-28), version 2.1.0
+
+- [x] **7.1 Details under the file name.** While the caption is visible
+      (paused or interaction mode), a band of 50% black holds the file name,
+      date taken (EXIF; "File date" when the camera didn't record one), GPS
+      location, size on disk, and resolution (full size, upright).
+      `PictureInfoOverlay` draws it; `ExifReader` and `PictureDetailsText` are
+      unit-tested.
+- [x] **7.2 Editable description** (JPEG/TIFF only; PNG, BMP and GIF can't
+      store one). Clicking the description box opens a text box over it.
+      Losing focus saves; Enter moves focus away (saving); Esc cancels. The
+      slideshow holds while typing. The text is written through the Windows
+      property system (System.Title, which is EXIF ImageDescription), the same
+      path Explorer uses. A test proves the write changes **no pixels**. A
+      failed save (for example, a read-only file) shows a message in the band
+      and is logged.
+      *Design note:* a WinForms TextBox can't have a half-transparent
+      background, so the box is drawn on the band and becomes a real
+      (opaque, dark) text box only while you edit.
+- [x] **7.3 Feedback email.** The help footer reads "Ideas or bugs? Tell us
+      on GitHub or email pictaurus@thejcrew.net"; the email link opens a new
+      mail with the subject "Pictaurus feedback".
+      Verified live with an isolated test photo (the owner's settings and
+      thumbnails were backed up and restored): the band, the details, clicking
+      to edit, typing, and Enter saving into the file's EXIF description.
+- [x] **7.4 Details hide with the X button, after 10 seconds.** The file name
+      and details band, and the X and ? buttons, now share one timer
+      (`ChromeVisibility`, unit-tested). They hide 10 seconds after the last
+      mouse move, click, tap, or key press, including typing in the
+      description box. They never hide while a description is being edited.
+      The version badge keeps its own 15 seconds.
+      Live note: the owner was using the mouse throughout the check, which
+      correctly kept everything visible, so the hide itself was confirmed
+      by the unit tests rather than on screen.

@@ -101,6 +101,37 @@ namespace Pictaurus.Tests
         }
 
         [TestMethod]
+        public void Load_ReportsDetails_UprightResolutionSizeAndDescription()
+        {
+            string path = _images.Jpeg("details.jpg", 400, 200, orientation: 6);
+            PhotoDescription.Write(path, "On the ferry");
+            PictureDetails details;
+
+            using (ImageLoader.Load(path, new Size(100, 100), out details))
+            {
+                Assert.AreEqual(new Size(200, 400), details.Resolution, "full size, turned upright");
+                Assert.AreEqual(new FileInfo(path).Length, details.FileSize);
+                Assert.AreEqual("On the ferry", details.Description);
+                Assert.IsTrue(details.CanEditDescription);
+                Assert.IsFalse(details.DateIsFromCamera, "test image has no camera date, so the file date is used");
+            }
+        }
+
+        [TestMethod]
+        public void Load_Png_CannotEditDescription()
+        {
+            string path = Path.Combine(_images.Directory, "p.png");
+            using (var bitmap = new Bitmap(20, 10)) bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+            PictureDetails details;
+
+            using (ImageLoader.Load(path, new Size(20, 10), out details))
+            {
+                Assert.IsFalse(details.CanEditDescription);
+                Assert.IsNull(details.Description);
+            }
+        }
+
+        [TestMethod]
         public void CreateErrorImage_FillsTheArea()
         {
             using (Bitmap bitmap = ImageLoader.CreateErrorImage("boom", new Size(640, 480)))

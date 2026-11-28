@@ -48,6 +48,14 @@ namespace Pictaurus
             DoubleBuffered = true;
             TopMost = topMost;
             CreateHelpButtonAndVersionBadge();
+            _descriptionEditor = new DescriptionEditor(displayPanel, _info.InfoFont);
+            _descriptionEditor.Started += () => _masterViewer.OnEditingStarted();
+            _descriptionEditor.Typing += () => _masterViewer.NoteInteraction();
+            _descriptionEditor.Ended += () =>
+            {
+                _masterViewer.OnEditingEnded();
+                displayPanel.Invalidate();
+            };
             Bounds = bounds;
             Application.AddMessageFilter(this);
             FormClosed += (s, e) => Application.RemoveMessageFilter(this);
@@ -96,10 +104,17 @@ namespace Pictaurus
         /// <summary>The X and ? buttons.</summary>
         internal void SetChromeVisible(bool visible)
         {
-            if (_buttonHelp == null || buttonClose.Visible == visible) return;
+            if (_buttonHelp == null || _chromeVisible == visible) return;
+            _chromeVisible = visible;
             buttonClose.Visible = visible;
             _buttonHelp.Visible = visible;
+            displayPanel.Invalidate(); // the file name and details come and go with the buttons
         }
+
+        bool _chromeVisible = true;
+
+        /// <summary>The file name and details show while paused, and only while the X button does.</summary>
+        bool DetailsVisible => _showCaption && _chromeVisible;
 
         internal void SetVersionVisible(bool visible)
         {
@@ -149,7 +164,14 @@ namespace Pictaurus
 
         private void displayPanel_MouseClick(object sender, MouseEventArgs e)
         {
-            if (!_isPreview) _masterViewer.OnUserInteraction();
+            if (_isPreview) return;
+            if (DetailsVisible && _details != null && _details.CanEditDescription && CurrentPicture != null
+                && _info.DescriptionBounds.Contains(e.Location))
+            {
+                _descriptionEditor.Begin(CurrentPicture.Name, _details, _info.DescriptionBounds);
+                return;
+            }
+            _masterViewer.OnUserInteraction();
         }
 
         private void ScreenForm_KeyDown(object sender, KeyEventArgs e)
@@ -177,6 +199,7 @@ namespace Pictaurus
 
             // Keys meant for a dialog (help, release notes, settings) must reach it untouched.
             Control target = Control.FromChildHandle(msg.HWnd);
+            if (target is TextBoxBase) return false;
             if (!(target?.FindForm() is ScreenForm)) return false;
 
             if (msg.Msg == WM_KEYUP) return true;
@@ -196,6 +219,7 @@ namespace Pictaurus
         /// <summary>Back to automatic mode: hide the Resume button and the caption.</summary>
         internal void Resume()
         {
+            _descriptionEditor?.Finish();
             buttonResume.Visible = false;
             _showCaption = false;
             displayPanel.Invalidate();
@@ -240,7 +264,9 @@ namespace Pictaurus
         /// <summary>The picture this screen is showing (set once it has finished loading).</summary>
         internal Picture CurrentPicture { get; private set; }
 
-        readonly Font _captionFont = new Font("Arial", 14f);
+        readonly PictureInfoOverlay _info = new PictureInfoOverlay();
+        readonly DescriptionEditor _descriptionEditor;
+        PictureDetails _details;
         Bitmap _currentBitmap;
         Picture _requestedPicture;
         int _loadVersion;
@@ -283,13 +309,14 @@ namespace Pictaurus
         {
             try
             {
-                Bitmap screen = ImageLoader.Load(path, area);
-                return new LoadedPicture(screen, ThumbnailStore.CreateThumbnail(screen));
+                PictureDetails details;
+                Bitmap screen = ImageLoader.Load(path, area, out details);
+                return new LoadedPicture(screen, ThumbnailStore.CreateThumbnail(screen), details);
             }
             catch (ImageLoadException e)
             {
                 Log.Error("Can't show picture", e);
-                return new LoadedPicture(ImageLoader.CreateErrorImage(e.Message, area), null);
+                return new LoadedPicture(ImageLoader.CreateErrorImage(e.Message, area), null, null);
             }
             catch (Exception e)
             {
@@ -308,9 +335,15 @@ namespace Pictaurus
                 return;
             }
 
+            if (_descriptionEditor != null)
+            {
+                _descriptionEditor.Finish(); // save an edit in progress before the picture changes
+                _descriptionEditor.StatusMessage = null;
+            }
             _currentBitmap?.Dispose();
             _currentBitmap = loaded.Screen;
             CurrentPicture = picture;
+            _details = loaded.Details;
             displayPanel.Invalidate(); // composed off-screen, then shown in one step
 
             if (loaded.Thumbnail == null) return;
@@ -336,11 +369,10 @@ namespace Pictaurus
                 if (target.Size == bitmap.Size) g.DrawImageUnscaled(bitmap, target.Location);
                 else g.DrawImage(bitmap, target);
 
-                if (_showCaption && CurrentPicture != null)
+                if (DetailsVisible && CurrentPicture != null)
                 {
-                    string caption = PictureCaption.FromPath(CurrentPicture.Name);
-                    g.DrawString(caption, _captionFont, Brushes.Black, 1, 1);
-                    g.DrawString(caption, _captionFont, Brushes.White, 0, 0);
+                    _info.Draw(g, displayPanel.ClientSize, PictureCaption.FromPath(CurrentPicture.Name), _details,
+                        _descriptionEditor?.StatusMessage, _descriptionEditor?.IsEditing ?? false);
                 }
             }
             catch (Exception ex) when (ex is ExternalException || ex is ArgumentException || ex is OutOfMemoryException)
@@ -364,7 +396,7 @@ namespace Pictaurus
             HideOverlay();
             _currentBitmap?.Dispose();
             _currentBitmap = null;
-            _captionFont.Dispose();
+            _info.Dispose();
             _versionBadge?.Font.Dispose();
         }
 

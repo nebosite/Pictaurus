@@ -17,11 +17,23 @@ namespace Pictaurus
         /// <summary>Loads the picture upright and scaled to fit the area (the size it will be shown at).</summary>
         public static Bitmap Load(string path, Size area)
         {
-            return Decode(path, (source, rotation) =>
+            PictureDetails ignored;
+            return Load(path, area, out ignored);
+        }
+
+        /// <summary>
+        /// As Load, and also reads the facts shown under the file name: date, GPS position, file
+        /// size, full resolution and the stored description.
+        /// </summary>
+        public static Bitmap Load(string path, Size area, out PictureDetails details)
+        {
+            PictureDetails found = null;
+            Bitmap bitmap = Decode(path, (source, rotation) =>
             {
                 Size upright = ExifOrientation.SwapsDimensions(rotation)
                     ? new Size(source.Height, source.Width)
                     : source.Size;
+                found = ReadDetails(path, source, upright);
                 Rectangle fit = ImageFit.Fit(upright, area);
                 if (fit.IsEmpty) throw new ArgumentException("Nothing to draw into: area is " + area);
 
@@ -37,6 +49,31 @@ namespace Pictaurus
                 result.RotateFlip(rotation);
                 return result;
             });
+            details = found;
+            return bitmap;
+        }
+
+        static PictureDetails ReadDetails(string path, Image source, Size upright)
+        {
+            var file = new FileInfo(path);
+            DateTime? taken = ExifReader.DateTaken(source);
+            bool canEdit = PhotoDescription.IsSupported(path);
+            string description = null;
+            if (canEdit)
+            {
+                try
+                {
+                    description = PhotoDescription.Read(path);
+                }
+                catch (Exception e) when (e is COMException || e is IOException || e is UnauthorizedAccessException
+                    || e is ArgumentException)
+                {
+                    Log.Error("Can't read the description of " + path, e);
+                    canEdit = false;
+                }
+            }
+            return new PictureDetails(taken ?? file.LastWriteTime, taken.HasValue, ExifReader.Location(source),
+                file.Length, upright, description, canEdit);
         }
 
         /// <summary>Loads the picture upright at full resolution (for copying to the clipboard).</summary>

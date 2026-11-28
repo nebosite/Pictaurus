@@ -4,6 +4,12 @@ Newest release first. The app shows this list when you click the version in the
 lower-right corner. Keep the newest heading in step with
 `Pictaurus/Properties/AssemblyInfo.cs` (a unit test checks).
 
+## 2.1.0 - 2026-11-28
+- While paused, the file name now sits on a see-through dark band, with the date taken, GPS location, size on disk and resolution underneath.
+- Type a description for a JPEG or TIFF photo right there. It's saved into the photo itself (the standard EXIF description that other apps read) without changing the picture.
+- The picture's name and details hide along with the X and ? buttons, now after 10 seconds without a mouse move, click, tap or key press. They stay up while you type a description.
+- Help now offers an email address for feedback (pictaurus@thejcrew.net), as well as GitHub.
+
 ## 2.0.0 - 2026-11-28
 - Press Tab to see thumbnails of the last 200 pictures you've seen, and click one to show it again.
 - The Resume button counts down (mm:ss) to when the slideshow carries on by itself.

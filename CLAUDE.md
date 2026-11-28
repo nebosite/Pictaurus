@@ -21,6 +21,9 @@ before starting work, and tick items off there as they land.
 | `Pictaurus/PictureViewModel.cs` | Navigation: Left/Right through history, Up/Down within a folder |
 | `Pictaurus/PictureRepository.cs` | Background scan of the picture folders (uses `IFileSystem`) |
 | `Pictaurus/ImageLoader.cs` | Lock-free, validated, screen-sized, EXIF-upright decoding |
+| `Pictaurus/PictureInfoOverlay.cs` | The half-transparent band: file name, details, description box |
+| `Pictaurus/DescriptionEditor.cs` | Click-to-edit description; saves on focus loss via `PhotoDescription` |
+| `Pictaurus/PhotoDescription.cs` | Reads/writes a photo's description via the Windows property system (lossless) |
 | `Pictaurus/BufferedPanel.cs` | Double-buffered picture surface: every frame is composed off-screen (no flicker) |
 | `Pictaurus/ThumbnailStore.cs` | Last 200 pictures shown (newest first, de-duplicated), persisted under `%LocalAppData%\Pictaurus\Thumbnails` |
 | `Pictaurus/ThumbnailGrid.cs` | The Tab overlay that shows all thumbnails and reports the one clicked |
@@ -93,6 +96,10 @@ on someone else's machine.
 - **Put interfaces at the seams, and only there**: the file system (picture
   enumeration), the clock (`DateTime.Now` and timers), and randomness. Don't
   add an interface that nothing swaps out.
+- **Never write to the owner's photos while testing.** Anything that changes
+  a picture file (like the description editor) is tested on generated images
+  in a temp folder. For a live test, point the app at a temp folder and back
+  up and restore the folder setting, recents and thumbnails.
 - Tests must not touch the real picture folders or real user settings. Use
   temp directories and fakes; a registry test uses a throwaway
   `HKCU\Software\Pictaurus.Tests-<guid>` key and deletes it afterwards. Tests that need a real image

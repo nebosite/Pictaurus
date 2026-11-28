@@ -20,9 +20,9 @@ namespace Pictaurus
         readonly PlaybackController _playback;
         readonly ISettingsStore _settings;
         readonly ThumbnailStore _thumbnails;
-        readonly TimedVisibility _chrome;        // the X and ? buttons
+        readonly ChromeVisibility _chrome;       // the X and ? buttons, and the picture's name and details
         readonly TimedVisibility _versionBadge;  // version and date, lower right, after start-up
-        static readonly TimeSpan ChromeAndBadgeTime = TimeSpan.FromSeconds(15);
+        static readonly TimeSpan BadgeTime = TimeSpan.FromSeconds(15);
         const int MouseMoveThreshold = 3; // pixels; ignores sensor jitter
         int _nextForm;
         int _lastDrawnForm = -1;
@@ -37,8 +37,8 @@ namespace Pictaurus
             _playback = playback;
             _settings = settings;
             _thumbnails = thumbnails;
-            _chrome = new TimedVisibility(clock, ChromeAndBadgeTime);
-            _versionBadge = new TimedVisibility(clock, ChromeAndBadgeTime);
+            _chrome = new ChromeVisibility(clock);
+            _versionBadge = new TimedVisibility(clock, BadgeTime);
             _timer.Tick += TimerTick;
             _timer.Interval = 500; // only compares times; slower ticks save battery
             _timer.Enabled = true;
@@ -68,9 +68,9 @@ namespace Pictaurus
         }
 
         /// <summary>Any mouse movement, click, tap or key press brings back the X and ? buttons.</summary>
-        void NoteInteraction()
+        internal void NoteInteraction()
         {
-            _chrome.Show();
+            _chrome.OnInteraction();
             UpdateChrome();
         }
 
@@ -164,7 +164,7 @@ namespace Pictaurus
         {
             NoteInteraction();
             ShowInfoDialog(form, new InfoDialog(HelpContent.HelpTitle, HelpContent.HelpText,
-                HelpContent.HelpLinkText, HelpContent.IssuesUrl, monospace: true));
+                HelpContent.HelpLinkText, HelpContent.HelpLinks, monospace: true));
         }
 
         /// <summary>The version badge was clicked: show what changed in each release.</summary>
@@ -173,7 +173,8 @@ namespace Pictaurus
             NoteInteraction();
             ShowInfoDialog(form, new InfoDialog("What's new in " + ReleaseNotes.Current.Label,
                 ReleaseNotes.FormatForDisplay(ReleaseNotes.LoadEmbedded()),
-                HelpContent.ReleaseNotesLinkText, HelpContent.ReleasesUrl));
+                HelpContent.ReleaseNotesLinkText,
+                new[] { new DialogLink("github.com/nebosite/Pictaurus/releases", HelpContent.ReleasesUrl) }));
         }
 
         /// <summary>
@@ -199,6 +200,24 @@ namespace Pictaurus
                     Application.Exit();
                 }
             }
+        }
+
+        /// <summary>The user started typing a description: hold the slideshow until they finish.</summary>
+        internal void OnEditingStarted()
+        {
+            _chrome.SetEditing(true); // the details stay up while typing
+            UpdateChrome();
+            _playback.HoldIndefinitely();
+            SetFormsPaused(true);
+        }
+
+        /// <summary>The description edit is over (saved or cancelled): carry on in interaction mode.</summary>
+        internal void OnEditingEnded()
+        {
+            _playback.ReleaseHold();
+            SetFormsPaused(_playback.IsPaused);
+            _chrome.SetEditing(false);
+            UpdateChrome();
         }
 
         /// <summary>The Resume button was pressed.</summary>
@@ -229,6 +248,7 @@ namespace Pictaurus
 
         void OnThumbnailChosen(ScreenForm form, string path)
         {
+            NoteInteraction();
             CloseThumbnailGrid();
             if (!_viewModel.JumpTo(path))
             {
@@ -337,7 +357,7 @@ namespace Pictaurus
             _initFrames = _forms.Count;
             _viewModel.GoBack(_initFrames);
             _lastCursor = Cursor.Position;
-            _chrome.Show();
+            _chrome.OnInteraction();
             _versionBadge.Show();
             UpdateChrome();
         }

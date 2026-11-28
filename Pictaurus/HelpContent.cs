@@ -6,6 +6,8 @@ namespace Pictaurus
         public const string RepositoryUrl = "https://github.com/nebosite/Pictaurus";
         public const string IssuesUrl = RepositoryUrl + "/issues";
         public const string ReleasesUrl = RepositoryUrl + "/releases";
+        public const string FeedbackEmail = "pictaurus@thejcrew.net";
+        public const string FeedbackEmailUrl = "mailto:" + FeedbackEmail + "?subject=Pictaurus%20feedback";
 
         public const string HelpTitle = "Pictaurus help";
 
@@ -26,14 +28,24 @@ KEYBOARD
 MOUSE AND TOUCH
     Click or tap a picture to pause it. The Resume button counts down to when
     the slideshow carries on by itself.
-    X closes Pictaurus. The X and ? buttons hide after 15 seconds; move the
-    mouse, tap, or press a key to bring them back.
+    X closes Pictaurus. The X and ? buttons, and the picture's name and
+    details, hide after 10 seconds; move the mouse, click, tap, or press a
+    key to bring them back.
+    While paused, the top-left corner shows the file name, date, location,
+    size and resolution. Click the description box to type a description:
+    Enter (or clicking elsewhere) saves it into the photo; Esc cancels.
     Click the version in the lower-right corner to see what's new.
 
 CHOOSING YOUR PHOTO FOLDERS
     Open Windows' screen saver settings, pick Pictaurus, and press Settings.";
 
-        public const string HelpLinkText = "Ideas or bug reports? Please leave them at github.com/nebosite/Pictaurus/issues";
+        public const string HelpLinkText = "Ideas or bugs? Tell us on GitHub or email " + FeedbackEmail;
+
+        public static DialogLink[] HelpLinks => new[]
+        {
+            new DialogLink("GitHub", IssuesUrl),
+            new DialogLink(FeedbackEmail, FeedbackEmailUrl),
+        };
 
         public const string ReleaseNotesLinkText = "All releases and downloads: github.com/nebosite/Pictaurus/releases";
     }
