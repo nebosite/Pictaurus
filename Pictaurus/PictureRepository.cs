@@ -41,7 +41,7 @@ namespace Pictaurus
             }
             catch (Exception e)
             {
-                MessageBox.Show(e.Message);
+                Log.Error("Failed scanning " + state, e);
             }
         }
 

@@ -5,22 +5,42 @@ VisualStudioVersion = 16.0.30523.141
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pictaurus", "Pictaurus\Pictaurus.csproj", "{28EDD442-D19C-4FC6-8506-1DB63DA6341F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pictaurus.Tests", "Pictaurus.Tests\Pictaurus.Tests.csproj", "{F71E40FE-8A53-4368-B779-720803C22245}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Debug|x86 = Debug|x86
+		Debug|x64 = Debug|x64
 		Release|Any CPU = Release|Any CPU
 		Release|x86 = Release|x86
+		Release|x64 = Release|x64
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Debug|x86.ActiveCfg = Debug|x86
 		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Debug|x86.Build.0 = Debug|x86
+		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Debug|x64.Build.0 = Debug|Any CPU
 		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Release|Any CPU.Build.0 = Release|Any CPU
 		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Release|x86.ActiveCfg = Release|x86
 		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Release|x86.Build.0 = Release|x86
+		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Release|x64.ActiveCfg = Release|Any CPU
+		{28EDD442-D19C-4FC6-8506-1DB63DA6341F}.Release|x64.Build.0 = Release|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Debug|x86.Build.0 = Debug|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Debug|x64.Build.0 = Debug|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Release|x86.ActiveCfg = Release|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Release|x86.Build.0 = Release|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Release|x64.ActiveCfg = Release|Any CPU
+		{F71E40FE-8A53-4368-B779-720803C22245}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

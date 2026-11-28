@@ -25,6 +25,11 @@ namespace Pictaurus
         [STAThread]
         static void Main(string[] args)
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => Log.Error("Unhandled UI-thread exception", e.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Error("Fatal unhandled exception", e.ExceptionObject as Exception);
+            Log.Info("Pictaurus starting with args: " + string.Join(" ", args));
+
             // Kick off reading the repository in the background
             PictureRepository rep = PictureRepository.Instance;
            // MessageBox.Show("Attach your debugger now");

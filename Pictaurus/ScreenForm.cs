@@ -149,7 +149,9 @@ namespace Pictaurus
 
         public bool PreFilterMessage(ref Message msg)
         {
-            int wParam = (int)msg.WParam;
+            if (msg.Msg != WM_KEYDOWN && msg.Msg != WM_KEYUP) return false;
+            // WParam is pointer-sized; on 64-bit a direct (int) cast of a large value overflows.
+            int wParam = (int)(msg.WParam.ToInt64() & 0xFFFF);
             if(msg.Msg == WM_KEYDOWN)
             {
                 _keyDownState[wParam] = true;
@@ -232,11 +234,12 @@ namespace Pictaurus
                 }
                 catch(Exception transformationError)
                 {
-                    Debug.WriteLine($"Can't transform {bitmapPath}");   
+                    Log.Error($"Can't apply EXIF orientation to {bitmapPath}", transformationError);
                 }
             }
             catch (Exception e)
             {
+                Log.Error($"Can't load {bitmapPath}", e);
                 if (_currentBitmap == null)
                 {
                     try

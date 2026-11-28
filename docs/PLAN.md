@@ -1,0 +1,154 @@
+# Pictaurus fix plan
+
+Source: a code review on 2026-11-28 by two reviewers (correctness/testability
+and Windows compatibility), spot-checked against the code. Items marked
+**(verified)** were confirmed by reading the code. Work top to bottom. Each fix
+follows the CLAUDE.md ethic: write a failing test, fix the code, then run
+`/verify`, then commit.
+
+## Phase 0: Safety net (do first)
+
+- [x] **0.1 Create `Pictaurus.Tests`.** SDK-style project, `net472`, MSTest,
+      with a `ProjectReference` to the app project. Add
+      `InternalsVisibleTo("Pictaurus.Tests")`, because most classes are
+      internal. Add the project to the solution. Confirm that `dotnet test`
+      runs one trivial test.
+- [x] **0.2 Add a global exception handler.** Use `Application.ThreadException`
+      and `AppDomain.UnhandledException` to log to
+      `%LocalAppData%\Pictaurus\log.txt`, so failures stop being swallowed or
+      shown as dialogs.
+- [x] **0.3 Add a simple `Log` class.** It replaces the `MessageBox` and empty
+      catches used for errors today.
+      *Done notes:* the app project's default platform moved from x86 to
+      AnyCPU (`Prefer32Bit=false`) so the 64-bit test host can load it. That
+      exposed 1.12's `(int)msg.WParam` overflow as an instant crash on 64-bit,
+      so the cast was fixed in this phase. `PanelAction`'s empty catch is left
+      for 1.13.
+
+## Phase 1: Crashes and correctness bugs
+
+- [ ] **1.1 Fix the out-of-range index in `GoForward`.** `<=` should be `<`
+      (`PictureViewModel.cs:76`). It throws when there is no picture yet, for
+      example at first start on an empty or slow folder. **(verified)**
+- [ ] **1.2 Fix the pause regression in the uncommitted `ConsolidatedViewer`
+      change.** After a soft or hard pause auto-resumes, `_resumeSeconds` stays
+      at 120 or 7200 s, so the next arrow-key press pauses for 2 minutes or 2
+      hours. Reset the dwell inside `Resume()`, and make
+      `DEFAULT_DWELL_SECONDS` a `const`. **(verified)**
+- [ ] **1.3 Measure pause duration from when the pause began, not from
+      `lastTurn`.** `Resume()` should also schedule the next change one full
+      interval ahead, so the picture doesn't flip immediately.
+- [ ] **1.4 Guard `GoUp` and `GoDown` against an empty history.** Also decide
+      whether Up/Down should overwrite history, because today Left can't
+      return to the original picture.
+- [ ] **1.5 Make Ctrl+C copy the right monitor's picture.** It currently copies
+      the next monitor's picture and crashes if that bitmap is null or the
+      clipboard is locked.
+- [ ] **1.6 Make the overlay label show the picture on its own form.** It
+      currently shows `viewModel.CurrentPicture`, which can be another
+      monitor's picture, or null.
+- [ ] **1.7 Skip zero-size panels in `DrawMe`, and clamp the scaled size to at
+      least 1×1** (needed for extreme panoramas).
+- [ ] **1.8 Make the picture-folder scan robust.** Wrap each directory in its
+      own try/catch so one unreadable folder doesn't abort the whole tree, and
+      skip reparse points to avoid junction loops. Log errors instead of
+      calling `MessageBox` from a pool thread. **(verified)**
+- [ ] **1.9 Fix the recent-pictures hints.** Check `File.Exists` before adding
+      a hint (this fixes the TODO "moved folder still loads old pictures"
+      bug). Make the lookup case-insensitive, and sort each folder's pictures
+      by name. **(verified)**
+- [ ] **1.10 Lock `PictureFolder` reads, and use `Picture.Index`.** The UI
+      thread currently races the scan threads, and `FindIndex` is O(n).
+- [ ] **1.11 Fix argument parsing.** Handle `/p:hwnd`, `/c:hwnd`, and a
+      missing or bad hwnd. Use `TryParse` and `ToLowerInvariant`, and only
+      start the repository scan in viewer modes, not for `/c`.
+- [ ] **1.12 Fix keyboard modifiers.** Read `Control.ModifierKeys` instead of
+      tracking key up/down (a lost key-up leaves Shift "stuck"). Remove the
+      `(int)msg.WParam` cast, which can overflow on 64-bit. Ignore auto-repeat
+      on Space and P.
+- [ ] **1.13 Narrow `PanelAction`'s catch-all to expected image-load errors.**
+- [ ] **1.14 Delete the dead `ObservableList<T>` from `SettingsForm.cs`.**
+
+## Phase 2: Resource leaks and image loading
+
+- [ ] **2.1 Dispose `Graphics.FromHwnd` in `DrawMe`** (it leaks a GDI handle on
+      every paint), or draw with `e.Graphics`. The same applies to the error
+      bitmap in `ScreenForm`. **(verified)**
+- [ ] **2.2 Load images without locking the file.** Read the file into a
+      `MemoryStream`, then force a full decode, so corrupt files fail at load
+      time rather than at draw time. **(verified)**
+- [ ] **2.3 Decode once to screen size and cache the result.** Today a full-size
+      rescale runs on every paint, which risks running out of memory on huge
+      photos. Load the image on a worker thread and prefetch the next one.
+- [ ] **2.4 Extract the EXIF-orientation mapping into a testable static
+      method, and test cases 1–8.**
+
+## Phase 3: Windows device compatibility
+
+- [ ] **3.1 Make the app DPI-aware.** Add an `app.manifest` with PerMonitorV2,
+      and set `EnableWindowsFormsHighDpiAutoResizing`. Without this, scaled
+      (125–200%) or mixed-DPI monitors may be only partly covered or blurry.
+- [ ] **3.2 Fix form placement.** Set `StartPosition = Manual` and
+      `TopMost = true`, and set `Bounds` after the handle exists. Test with a
+      monitor to the left of or above the primary (negative coordinates).
+- [ ] **3.3 Fix preview mode.** Use a real `RECT` struct for `GetClientRect`,
+      clear `WS_POPUP`, and show the form. Consider a lightweight preview
+      instead of a full scan.
+- [ ] **3.4 Exit on `DisplaySettingsChanged`** (when a laptop is docked or
+      undocked mid-run).
+- [ ] **3.5 Store settings under a fixed key.** `UserAppDataRegistry` includes
+      the assembly version, so every version bump silently wipes the settings.
+      Move to `HKCU\Software\Pictaurus` (store folders as a multi-string value,
+      filter empty entries, and migrate the old values once), or to a JSON
+      file in `%AppData%`.
+- [ ] **3.6 Handle OneDrive and network folders.** Skip or defer
+      Files-On-Demand placeholders (`RECALL_ON_DATA_ACCESS`) and offline
+      shares, so they don't stall the UI thread. Enable long-path support in
+      `app.config`.
+- [ ] **3.7 Widen the image formats.** Add `.jpeg`, `.jpe`, `.gif`, `.tif`,
+      and `.tiff` now. HEIC and WebP (phone photos) would need WIC decoding
+      through installed codecs, which is a separate decision and is listed
+      under Decisions needed.
+- [ ] **3.8 Fix packaging.** Retarget to .NET Framework 4.8, which ships with
+      every Windows 10 (1903+) and 11 machine. Build AnyCPU with
+      `Prefer32Bit=false`, so ARM64 and x64 run natively. Add a post-build
+      step that produces `Pictaurus.scr`, and update the README deploy steps.
+      Drop the unused `Facebook` package.
+- [ ] **3.9 Save power on battery.** Lengthen the 200 ms timer tick, and cap
+      the 2-hour hard pause (an OLED burn-in risk).
+
+## Phase 4: Testability refactors (do alongside the phases above)
+
+Introduce these seams only as tests need them:
+
+- `ArgumentParser.Parse(string[])` returns the mode and hwnd (1.11).
+- `PlaybackController` holds the pure pause, resume, and dwell logic, using
+  an `IClock` (1.2, 1.3).
+- `IPictureSource` is injected into `PictureViewModel`, replacing the
+  singleton (1.1, 1.4).
+- `IFileSystem` is used for the scan (1.8, 1.9).
+- `IStateStore` wraps the registry (3.5).
+
+Tests to write first, in order:
+1. GoForward with an empty repository
+2. Back/forward clamping
+3. Up/down at folder edges
+4. Recent-pictures save/load, skipping missing files
+5. Settings round-trip
+6. Argument parser variants
+7. EXIF mapping
+8. Auto-resume resets the dwell
+9. Resume schedules the next change
+10. Scan skips unreadable folders and dedupes by case
+
+## Decisions needed (owner)
+
+- **D1. Exit behaviour.** Today the saver exits only on Esc or the Close
+  button, which is deliberate so you can browse photos. On touch-only tablets
+  there is no way out at all. How to fix:  any interaction should already cause the buttonClose button to appear, and the user can tap this to exit.  Verify that a touch will put the app into a user interaction mode, and that the buttonClose button is visible and active in interaction mode. 
+- **D2. HEIC/WebP support** through WIC: worth it? It depends on whether the
+  Store codecs are installed on each machine.  My Decision: not worth it. 
+- **D3. Stay on .NET Framework 4.8** (recommended: built into Windows, no
+  install needed) or move to .NET 8 (self-contained, about 60–150 MB, and
+  slower to start).  My decision: Advance to the latest version that we can expect to come with windows 11. 
+- **D4. Should Up/Down folder navigation rewrite history** (1.4)?  My decision:  Up and down should not rewrite history.  
