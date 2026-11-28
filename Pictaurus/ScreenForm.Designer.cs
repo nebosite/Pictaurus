@@ -1,4 +1,4 @@
-﻿namespace Pictaurus
+namespace Pictaurus
 {
     internal partial class ScreenForm
     {
@@ -28,7 +28,7 @@
         /// </summary>
         private void InitializeComponent()
         {
-            this.displayPanel = new System.Windows.Forms.Panel();
+            this.displayPanel = new Pictaurus.BufferedPanel();
             this.buttonClose = new System.Windows.Forms.Button();
             this.buttonResume = new System.Windows.Forms.Button();
             this.button1 = new System.Windows.Forms.Button();
@@ -40,7 +40,7 @@
             this.displayPanel.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
             | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
-            this.displayPanel.BackColor = System.Drawing.Color.Transparent;
+            this.displayPanel.BackColor = System.Drawing.Color.Black;
             this.displayPanel.Location = new System.Drawing.Point(12, 12);
             this.displayPanel.Name = "displayPanel";
             this.displayPanel.Size = new System.Drawing.Size(260, 238);
@@ -72,7 +72,7 @@
             this.buttonResume.Location = new System.Drawing.Point(0, 218);
             this.buttonResume.Margin = new System.Windows.Forms.Padding(0);
             this.buttonResume.Name = "buttonResume";
-            this.buttonResume.Size = new System.Drawing.Size(110, 44);
+            this.buttonResume.Size = new System.Drawing.Size(160, 44);
             this.buttonResume.TabIndex = 0;
             this.buttonResume.Text = "Resume";
             this.buttonResume.UseVisualStyleBackColor = true;
@@ -129,7 +129,7 @@
 
         #endregion
 
-        private System.Windows.Forms.Panel displayPanel;
+        private Pictaurus.BufferedPanel displayPanel;
         private System.Windows.Forms.Button buttonClose;
         private System.Windows.Forms.Button buttonResume;
         private System.Windows.Forms.Button button1;

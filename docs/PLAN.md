@@ -223,3 +223,29 @@ Tests to write first, in order:
   install needed) or move to .NET 8 (self-contained, about 60–150 MB, and
   slower to start).  My decision: Advance to the latest version that we can expect to come with windows 11. 
 - **D4. Should Up/Down folder navigation rewrite history** (1.4)?  My decision:  Up and down should not rewrite history.  
+
+## Phase 5: Owner feature requests (2026-11-28)
+
+- [x] **5.1 Countdown on the Resume button.** It reads "Resume mm:ss",
+      rounded up so it never shows 00:00 early, and shows plain "Resume"
+      during the open-ended thumbnail hold. The slideshow resumes only when
+      the countdown expires (`PlaybackController.RemainingPause` and
+      `CheckAutoResume` share the same `_resumeAt`). Verified live: it read
+      00:08, then 00:05, then resumed and the button was hidden.
+- [x] **5.2 Off-screen rendering.** `BufferedPanel` (double-buffered) paints
+      background, picture and caption in one composed frame. All
+      `Graphics.FromHwnd` drawing is removed. A frame-capture probe during
+      rapid picture changes counted 17 blank frames in 192 on the previous
+      build, and 0 in 192 now.
+- [x] **5.3 Thumbnail history and Tab grid.** `ThumbnailStore` keeps the last
+      200 pictures **shown**, changed from 500 at the owner's request (recorded when a picture reaches the screen, so
+      Up/Down count), de-duplicated case-insensitively to the latest sighting.
+      It is persisted as 160 px JPEGs plus `index.tsv` in
+      `%LocalAppData%\Pictaurus\Thumbnails`. Tab opens `ThumbnailGrid` on the
+      screen under the mouse (newest first) and holds the slideshow
+      indefinitely. Clicking a thumbnail appends that picture to the history
+      and moves the cursor there, then carries on in interaction mode
+      (2 minutes). Tab or Esc closes the grid without choosing, and the
+      Resume button also closes it. Preview mode records nothing. Verified
+      live: the grid opened, clicking item 3 showed that picture and made it
+      the newest entry, and the thumbnails were still there after a restart.

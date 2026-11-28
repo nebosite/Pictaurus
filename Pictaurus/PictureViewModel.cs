@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -63,6 +63,21 @@ namespace Pictaurus
         {
             if (CurrentPicture?.Parent == null) return;
             CurrentPicture = CurrentPicture.Parent.GetNext(CurrentPicture, steps);
+        }
+
+        /// <summary>
+        /// Shows a picture chosen by the user (from the thumbnail grid): it is appended to the
+        /// history and the cursor moves to it. Returns false if the file no longer exists.
+        /// </summary>
+        internal bool JumpTo(string path)
+        {
+            Picture picture = _source.AddKnownFile(path);
+            if (picture == null) return false;
+
+            _history.Add(picture);
+            _pointer = _history.Count - 1;
+            CurrentPicture = picture;
+            return true;
         }
 
         /// <summary>The most recent history entries, oldest first, for saving between runs.</summary>

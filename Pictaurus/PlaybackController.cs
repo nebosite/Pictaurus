@@ -19,6 +19,7 @@ namespace Pictaurus
         DateTime _nextAdvance;
         DateTime _resumeAt;
         TimeSpan _pauseLength = DwellAfterNavigation;
+        bool _held;
 
         public PlaybackController(IClock clock, TimeSpan advanceInterval)
         {
@@ -28,6 +29,20 @@ namespace Pictaurus
         }
 
         public bool IsPaused { get; private set; }
+
+        /// <summary>
+        /// Time left before the slideshow resumes by itself, for the countdown on the Resume button.
+        /// Null when running, or when held open-endedly (the thumbnail grid is showing).
+        /// </summary>
+        public TimeSpan? RemainingPause
+        {
+            get
+            {
+                if (!IsPaused || _held) return null;
+                TimeSpan left = _resumeAt - _clock.Now;
+                return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+            }
+        }
 
         /// <summary>True when the slideshow should show the next picture now.</summary>
         public bool IsAdvanceDue => !IsPaused && _clock.Now >= _nextAdvance;
@@ -50,6 +65,7 @@ namespace Pictaurus
         /// </summary>
         public void OnUserNavigated()
         {
+            if (_held) return;
             if (IsPaused) _resumeAt = _clock.Now + _pauseLength;
             else PauseFor(DwellAfterNavigation);
         }
@@ -60,8 +76,25 @@ namespace Pictaurus
         /// </summary>
         public void OnUserInteraction()
         {
+            if (_held) return;
             if (IsPaused) _resumeAt = _clock.Now + _pauseLength;
             else PauseFor(SoftPause);
+        }
+
+        /// <summary>Pause with no time limit (while the thumbnail grid waits for a choice).</summary>
+        public void HoldIndefinitely()
+        {
+            IsPaused = true;
+            _held = true;
+            _pauseLength = SoftPause;
+        }
+
+        /// <summary>The hold is over: carry on in interaction mode, counting down from now.</summary>
+        public void ReleaseHold()
+        {
+            if (!_held) return;
+            _held = false;
+            PauseFor(SoftPause);
         }
 
         /// <summary>Space (soft) or P (hard) toggles between paused and running.</summary>
@@ -84,7 +117,7 @@ namespace Pictaurus
         /// </summary>
         public bool CheckAutoResume()
         {
-            if (!IsPaused || _clock.Now < _resumeAt) return false;
+            if (!IsPaused || _held || _clock.Now < _resumeAt) return false;
             EndPause();
             _nextAdvance = _clock.Now;
             return true;
@@ -100,6 +133,7 @@ namespace Pictaurus
         void EndPause()
         {
             IsPaused = false;
+            _held = false;
             _pauseLength = DwellAfterNavigation;
         }
     }

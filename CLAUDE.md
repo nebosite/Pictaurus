@@ -21,6 +21,9 @@ before starting work, and tick items off there as they land.
 | `Pictaurus/PictureViewModel.cs` | Navigation: Left/Right through history, Up/Down within a folder |
 | `Pictaurus/PictureRepository.cs` | Background scan of the picture folders (uses `IFileSystem`) |
 | `Pictaurus/ImageLoader.cs` | Lock-free, validated, screen-sized, EXIF-upright decoding |
+| `Pictaurus/BufferedPanel.cs` | Double-buffered picture surface: every frame is composed off-screen (no flicker) |
+| `Pictaurus/ThumbnailStore.cs` | Last 200 pictures shown (newest first, de-duplicated), persisted under `%LocalAppData%\Pictaurus\Thumbnails` |
+| `Pictaurus/ThumbnailGrid.cs` | The Tab overlay that shows all thumbnails and reports the one clicked |
 | `Pictaurus/RegistrySettingsStore.cs` | Settings in `HKCU\Software\Pictaurus`, plus legacy migration |
 | `Pictaurus/Log.cs` | File log at `%LocalAppData%\Pictaurus\log.txt` |
 | `Pictaurus.Tests/` | MSTest unit tests, with fakes in `Fakes/` |
@@ -38,7 +41,8 @@ The app logs to `%LocalAppData%\Pictaurus\log.txt` (via the `Log` class). Read
 the new lines after every run: unhandled exceptions are caught and logged there
 rather than shown, so a run can "look fine" while the log shows errors.
 
-The `/verify` skill (`.claude/skills/verify`) runs this whole sequence.
+The `/verify` skill (`.claude/skills/verify`) runs this whole sequence. The
+`/debug` command (`.claude/commands/debug.md`) just builds Debug and launches `/d`.
 
 ## Working ethic: test, then verify, then commit
 
@@ -93,6 +97,10 @@ on someone else's machine.
   files (HEIC, WebP, RAW) must be skipped and logged, never crash the
   screensaver. Avoid `Image.FromFile`, which locks the file; load from a
   stream or copy into a new `Bitmap`.
+- **Draw only in `OnPaint`/`Paint` with `e.Graphics`, and update the screen with
+  `Invalidate()`.** Never draw with `Graphics.FromHwnd`/`CreateGraphics`: that
+  bypasses double buffering and flashes (a frame-capture probe measured 17
+  blank frames in 192 with direct drawing, and 0 with buffered painting).
 - **Touch UI controls only on the UI thread.** Background work marshals back
   with `Invoke`/`BeginInvoke`, and shared state needs a lock.
 - No empty `catch` blocks. Catch the specific exception, and log it.

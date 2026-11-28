@@ -93,11 +93,6 @@ namespace Pictaurus
             if (!_isPreview) _masterViewer.OnUserInteraction();
         }
 
-        private void displayPanel_Paint(object sender, PaintEventArgs e)
-        {
-            _masterViewer.DrawMe(sender);
-        }
-
         private void displayPanel_MouseClick(object sender, MouseEventArgs e)
         {
             if (!_isPreview) _masterViewer.OnUserInteraction();
@@ -116,7 +111,6 @@ namespace Pictaurus
         private void ScreenForm_Load(object sender, EventArgs e)
         {
             _masterViewer.AddForm(this);
-            _masterViewer.BackgroundColor = BackColor;
         }
 
         const int WM_KEYDOWN = 0x0100;
@@ -140,31 +134,59 @@ namespace Pictaurus
             _masterViewer.Resume();
         }
 
+        /// <summary>Back to automatic mode: hide the Resume button and the caption.</summary>
         internal void Resume()
         {
-            buttonResume.Visible = false; 
+            buttonResume.Visible = false;
+            _showCaption = false;
+            displayPanel.Invalidate();
         }
 
+        /// <summary>Interaction mode: show the Resume button and the caption.</summary>
         internal void Pause()
         {
-            if(!buttonResume.Visible)
+            buttonResume.Visible = true;
+            if (!_showCaption)
             {
-                buttonResume.Visible = true;
-                this.Invalidate();
+                _showCaption = true;
+                displayPanel.Invalidate();
             }
         }
 
-        internal Bitmap GetCurrentBitmap()
+        /// <summary>"Resume mm:ss" while a timed pause counts down; plain "Resume" for an open-ended hold.</summary>
+        internal void SetCountdown(TimeSpan? remaining)
         {
-            return _currentBitmap;
+            string text = remaining.HasValue ? "Resume " + CountdownText.Format(remaining.Value) : "Resume";
+            if (buttonResume.Text != text) buttonResume.Text = text;
+        }
+
+        /// <summary>Covers this screen with a control (the thumbnail grid) until HideOverlay.</summary>
+        internal void ShowOverlay(Control overlay)
+        {
+            HideOverlay();
+            _overlay = overlay;
+            overlay.Dock = DockStyle.Fill;
+            Controls.Add(overlay);
+            overlay.BringToFront();
+        }
+
+        internal void HideOverlay()
+        {
+            if (_overlay == null) return;
+            Controls.Remove(_overlay);
+            _overlay.Dispose();
+            _overlay = null;
         }
 
         /// <summary>The picture this screen is showing (set once it has finished loading).</summary>
         internal Picture CurrentPicture { get; private set; }
 
+        readonly Font _captionFont = new Font("Arial", 14f);
         Bitmap _currentBitmap;
         Picture _requestedPicture;
         int _loadVersion;
+        bool _showCaption;
+        Control _overlay;
 
         /// <summary>
         /// Starts loading the picture on a worker thread, already scaled to this screen, and shows
@@ -181,33 +203,34 @@ namespace Pictaurus
 
             Task.Run(() => LoadOrDescribeError(path, area)).ContinueWith(task =>
             {
-                Bitmap bitmap = task.Result;
+                LoadedPicture loaded = task.Result;
                 if (IsDisposed || !IsHandleCreated)
                 {
-                    bitmap?.Dispose();
+                    loaded?.Dispose();
                     return;
                 }
                 try
                 {
-                    BeginInvoke((Action)(() => ApplyLoadedBitmap(version, picture, bitmap)));
+                    BeginInvoke((Action)(() => ApplyLoadedPicture(version, picture, loaded)));
                 }
                 catch (InvalidOperationException)
                 {
-                    bitmap?.Dispose(); // the form closed while the picture was loading
+                    loaded?.Dispose(); // the form closed while the picture was loading
                 }
             }, TaskScheduler.Default);
         }
 
-        static Bitmap LoadOrDescribeError(string path, Size area)
+        static LoadedPicture LoadOrDescribeError(string path, Size area)
         {
             try
             {
-                return ImageLoader.Load(path, area);
+                Bitmap screen = ImageLoader.Load(path, area);
+                return new LoadedPicture(screen, ThumbnailStore.CreateThumbnail(screen));
             }
             catch (ImageLoadException e)
             {
                 Log.Error("Can't show picture", e);
-                return ImageLoader.CreateErrorImage(e.Message, area);
+                return new LoadedPicture(ImageLoader.CreateErrorImage(e.Message, area), null);
             }
             catch (Exception e)
             {
@@ -217,19 +240,54 @@ namespace Pictaurus
             }
         }
 
-        void ApplyLoadedBitmap(int version, Picture picture, Bitmap bitmap)
+        void ApplyLoadedPicture(int version, Picture picture, LoadedPicture loaded)
         {
+            if (loaded == null) return;
             if (version != _loadVersion || IsDisposed)
             {
-                bitmap?.Dispose();
+                loaded.Dispose();
                 return;
             }
-            if (bitmap == null) return;
 
             _currentBitmap?.Dispose();
-            _currentBitmap = bitmap;
+            _currentBitmap = loaded.Screen;
             CurrentPicture = picture;
-            _masterViewer.DrawMe(displayPanel);
+            displayPanel.Invalidate(); // composed off-screen, then shown in one step
+
+            if (loaded.Thumbnail == null) return;
+            if (_isPreview) loaded.Thumbnail.Dispose();
+            else _masterViewer.RecordSeen(picture.Name, loaded.Thumbnail);
+        }
+
+        /// <summary>Draws the whole frame (background, picture, caption) into the panel's back buffer.</summary>
+        private void displayPanel_Paint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackColor);
+            Bitmap bitmap = _currentBitmap;
+            if (bitmap == null) return;
+
+            Rectangle target = ImageFit.Fit(bitmap.Size, displayPanel.ClientSize);
+            if (target.IsEmpty) return;
+
+            try
+            {
+                // Normally the bitmap was loaded at exactly this size. Right after a resize it is
+                // stretched until the reload arrives.
+                if (target.Size == bitmap.Size) g.DrawImageUnscaled(bitmap, target.Location);
+                else g.DrawImage(bitmap, target);
+
+                if (_showCaption && CurrentPicture != null)
+                {
+                    string caption = PictureCaption.FromPath(CurrentPicture.Name);
+                    g.DrawString(caption, _captionFont, Brushes.Black, 1, 1);
+                    g.DrawString(caption, _captionFont, Brushes.White, 0, 0);
+                }
+            }
+            catch (Exception ex) when (ex is ExternalException || ex is ArgumentException || ex is OutOfMemoryException)
+            {
+                Log.Error("Drawing failed for " + CurrentPicture?.Name, ex);
+            }
         }
 
         /// <summary>Reload at the new size so the cached bitmap always matches the screen.</summary>
@@ -244,8 +302,10 @@ namespace Pictaurus
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             base.OnFormClosed(e);
+            HideOverlay();
             _currentBitmap?.Dispose();
             _currentBitmap = null;
+            _captionFont.Dispose();
         }
 
         private void displayPanel_Layout(object sender, LayoutEventArgs e)

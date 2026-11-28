@@ -127,6 +127,39 @@ namespace Pictaurus.Tests
         }
 
         [TestMethod]
+        public void JumpTo_AppendsToHistoryAndMovesCursorToTheEnd()
+        {
+            var source = new FakePictureSource().WithRandom("a.jpg", "b.jpg", "c.jpg");
+            source.Create("chosen.jpg");
+            var viewModel = new PictureViewModel(source, null);
+            viewModel.GoForward(1);
+            viewModel.GoForward(1);
+            viewModel.GoForward(1);
+            viewModel.GoBack(2); // cursor in the middle of the history, on a.jpg
+
+            Assert.IsTrue(viewModel.JumpTo(@"C:\Pics\chosen.jpg"));
+
+            Assert.AreEqual(@"C:\Pics\chosen.jpg", viewModel.CurrentPicture.Name);
+            CollectionAssert.AreEqual(
+                new[] { @"C:\Pics\a.jpg", @"C:\Pics\b.jpg", @"C:\Pics\c.jpg", @"C:\Pics\chosen.jpg" },
+                viewModel.RecentNames().ToArray(), "nothing reordered or dropped");
+            viewModel.GoBack(1);
+            Assert.AreEqual(@"C:\Pics\c.jpg", viewModel.CurrentPicture.Name);
+        }
+
+        [TestMethod]
+        public void JumpTo_MissingFile_ReturnsFalseAndChangesNothing()
+        {
+            var viewModel = new PictureViewModel(new FakePictureSource().WithRandom("a.jpg"), null);
+            viewModel.GoForward(1);
+
+            Assert.IsFalse(viewModel.JumpTo(@"C:\Gone\x.jpg"));
+
+            Assert.AreEqual(@"C:\Pics\a.jpg", viewModel.CurrentPicture.Name);
+            Assert.AreEqual(1, viewModel.RecentNames().Count);
+        }
+
+        [TestMethod]
         public void Constructor_RestoresRecentPictures_SkippingMissingFiles()
         {
             var source = new FakePictureSource();

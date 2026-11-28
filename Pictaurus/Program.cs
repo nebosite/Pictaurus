@@ -53,8 +53,11 @@ namespace Pictaurus
             var repository = new PictureRepository(new FileSystem());
             repository.StartScan(settings.LoadFolders());
             var viewModel = new PictureViewModel(repository, settings.LoadRecentPictures());
-            var playback = new PlaybackController(new SystemClock(), AdvanceInterval);
-            return new ConsolidatedViewer(viewModel, playback, settings);
+            var clock = new SystemClock();
+            var playback = new PlaybackController(clock, AdvanceInterval);
+            var thumbnails = new ThumbnailStore(ThumbnailStore.DefaultDirectory, clock);
+            thumbnails.Load();
+            return new ConsolidatedViewer(viewModel, playback, settings, thumbnails);
         }
 
         static void RunConfigure(ISettingsStore settings, IntPtr owner)
