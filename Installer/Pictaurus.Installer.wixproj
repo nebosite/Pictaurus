@@ -1,0 +1,21 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+
+  <!--
+    Builds Pictaurus.msi:  dotnet build Installer -c Release
+    Output: Installer\bin\x64\Release\Pictaurus.msi
+    Not part of Pictaurus.sln, so everyday builds don't need WiX.
+  -->
+  <PropertyGroup>
+    <OutputName>Pictaurus</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <Platform>x64</Platform>
+    <!-- ICE09 warns that a file in System32 isn't permanent. Removing the .scr on uninstall is intended. -->
+    <SuppressIces>ICE09</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Builds the app first and exposes $(var.Pictaurus.TargetDir) to Package.wxs. -->
+    <ProjectReference Include="..\Pictaurus\Pictaurus.csproj" />
+  </ItemGroup>
+
+</Project>

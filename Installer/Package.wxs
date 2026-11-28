@@ -1,0 +1,61 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <!--
+    Installs Pictaurus.scr into System32, which is where Windows' Screen Saver settings look.
+    The version comes from the .scr's file version (Properties/AssemblyInfo.cs).
+    UpgradeCode must never change: it is what lets a new version replace an old one.
+  -->
+  <Package Name="Pictaurus Screen Saver"
+           Manufacturer="Mightybits"
+           Version="!(bind.FileVersion.PictaurusScr)"
+           UpgradeCode="8E79A9D2-B0AB-45F0-969B-C66917795D3F"
+           Scope="perMachine"
+           Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Pictaurus is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/nebosite/Pictaurus" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/nebosite/Pictaurus/issues" />
+    <Property Id="ARPCOMMENTS" Value="A photo slideshow screen saver for large photo collections." />
+
+    <!-- .NET Framework 4.8.1 reports Release 533320 or higher. -->
+    <Property Id="NETFRAMEWORKRELEASE">
+      <RegistrySearch Id="NetFrameworkRelease" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full"
+                      Name="Release" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR (NETFRAMEWORKRELEASE AND NETFRAMEWORKRELEASE &gt;= &quot;#533320&quot;)"
+            Message="Pictaurus needs .NET Framework 4.8.1, which comes with Windows 11. On Windows 10, install it from https://dotnet.microsoft.com/download/dotnet-framework/net481 and then run this installer again." />
+
+    <StandardDirectory Id="System64Folder">
+      <Component Id="ScreenSaver" Bitness="always64">
+        <File Id="PictaurusScr" Source="$(var.Pictaurus.TargetDir)Pictaurus.scr" KeyPath="yes" />
+        <!-- DPI awareness, long paths and the runtime version live here; it must sit next to the .scr. -->
+        <File Id="PictaurusScrConfig" Source="$(var.Pictaurus.TargetDir)Pictaurus.scr.config" />
+      </Component>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="PictaurusMenuFolder" Name="Pictaurus">
+        <Component Id="StartMenuShortcuts" Bitness="always64">
+          <Shortcut Id="UseAsScreenSaverShortcut"
+                    Name="Use Pictaurus as my screen saver"
+                    Description="Makes Pictaurus your screen saver and opens Screen Saver Settings"
+                    Target="[System64Folder]rundll32.exe"
+                    Arguments="desk.cpl,InstallScreenSaver &quot;[System64Folder]Pictaurus.scr&quot;" />
+          <!-- No direct "Settings" shortcut: Windows runs any .scr shortcut as "%1" /S and drops its
+               arguments, so it would start the slideshow. Settings is one click away in the dialog above. -->
+          <RemoveFolder Id="RemovePictaurusMenuFolder" On="uninstall" />
+          <!-- Windows Installer's rules (ICE38/43) want an HKCU key path for shortcut components. -->
+          <RegistryValue Root="HKCU" Key="Software\Pictaurus\Installer" Name="StartMenuShortcuts"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main">
+      <ComponentRef Id="ScreenSaver" />
+      <ComponentRef Id="StartMenuShortcuts" />
+    </Feature>
+  </Package>
+</Wix>

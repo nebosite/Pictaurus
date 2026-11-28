@@ -21,6 +21,8 @@ lower-right corner. Keep the newest heading in step with
 - Settings live in a fixed place, so upgrades no longer lose them. Older settings are carried over automatically.
 - Problems go to a log file (%LocalAppData%\Pictaurus\log.txt) instead of error pop-ups.
 - Pausing with P now lasts 30 minutes (previously 2 hours).
+- Right-click > Configure on Pictaurus.scr opens Settings, as Windows expects (it used to start the slideshow).
+- New Windows installer (MSI), published on GitHub Releases.
 - Needs .NET Framework 4.8.1 (built into Windows 11), and runs natively on x64 and ARM64.
 
 ## 1.0.2 - 2025-12-13

@@ -7,10 +7,11 @@ namespace Pictaurus.Tests
     public class CommandLineTests
     {
         [TestMethod]
-        public void NoArguments_RunsScreenSaver()
+        public void NoArguments_OpensSettings()
         {
-            Assert.AreEqual(ScreenSaverMode.ScreenSaver, CommandLine.Parse(new string[0]).Mode);
-            Assert.AreEqual(ScreenSaverMode.ScreenSaver, CommandLine.Parse(null).Mode);
+            // Windows' "Configure" (right-click the .scr) runs it with no arguments.
+            Assert.AreEqual(ScreenSaverMode.Configure, CommandLine.Parse(new string[0]).Mode);
+            Assert.AreEqual(ScreenSaverMode.Configure, CommandLine.Parse(null).Mode);
         }
 
         [DataTestMethod]

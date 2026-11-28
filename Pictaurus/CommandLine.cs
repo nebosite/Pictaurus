@@ -4,7 +4,7 @@ namespace Pictaurus
 {
     /// <summary>
     /// Parses the Windows screensaver arguments. Windows sends /s, /c, /c:HWND, /p HWND,
-    /// and sometimes /p:HWND. /d is Pictaurus's own debug mode.
+    /// sometimes /p:HWND, and nothing at all for "Configure". /d is Pictaurus's own debug mode.
     /// </summary>
     internal class CommandLine
     {
@@ -21,7 +21,8 @@ namespace Pictaurus
 
         public static CommandLine Parse(string[] args)
         {
-            if (args == null || args.Length == 0) return new CommandLine(ScreenSaverMode.ScreenSaver, IntPtr.Zero);
+            // No arguments is Windows' "Configure" (right-click the .scr); the slideshow always gets /s.
+            if (args == null || args.Length == 0) return new CommandLine(ScreenSaverMode.Configure, IntPtr.Zero);
 
             string first = args[0].Trim().ToLowerInvariant();
             string handleText = null;

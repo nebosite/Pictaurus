@@ -37,6 +37,12 @@ Pictaurus\bin\Debug\Pictaurus.exe /d       # debug mode: two small windows on on
 Pictaurus\bin\Debug\Pictaurus.exe /c       # settings dialog
 ```
 
+**Releasing:** bump `Pictaurus/Properties/AssemblyInfo.cs` and add a
+`## X.Y.Z - yyyy-MM-dd` section to `CHANGELOG.md` (a test checks that they
+match), commit, then push a `vX.Y.Z` tag. `.github/workflows/release.yml`
+tests, builds `Installer/` (WiX MSI), and publishes the GitHub Release. Build
+the MSI locally with `dotnet build Installer -c Release`.
+
 The app logs to `%LocalAppData%\Pictaurus\log.txt` (via the `Log` class). Read
 the new lines after every run: unhandled exceptions are caught and logged there
 rather than shown, so a run can "look fine" while the log shows errors.

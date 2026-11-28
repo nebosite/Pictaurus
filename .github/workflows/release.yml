@@ -1,0 +1,65 @@
+# Publishes a GitHub Release with the Windows installer whenever a version tag is pushed.
+#
+#   1. Bump the version in Pictaurus/Properties/AssemblyInfo.cs and add it to CHANGELOG.md.
+#   2. Commit, then:  git tag v2.0.1 && git push origin v2.0.1
+#
+# The tag must match AssemblyInfo's version, or the run fails before publishing anything.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write   # create the release and upload the installer
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the app version
+        shell: pwsh
+        run: |
+          $match = Select-String -Path Pictaurus/Properties/AssemblyInfo.cs -Pattern 'AssemblyVersion\("(\d+\.\d+\.\d+)'
+          $version = $match.Matches[0].Groups[1].Value
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} doesn't match AssemblyInfo version $version"
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Unit tests
+        run: dotnet test Pictaurus.Tests -c Release
+
+      - name: Build the installer
+        run: dotnet build Installer -c Release
+
+      - name: Write release notes from CHANGELOG.md
+        shell: pwsh
+        run: |
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern "^## $([regex]::Escape($env:VERSION)) ").LineNumber
+          if (-not $start) { throw "CHANGELOG.md has no section for $env:VERSION" }
+          $section = @()
+          foreach ($line in $lines[$start..($lines.Count - 1)]) { if ($line -like '## *') { break }; $section += $line }
+          $notes = @(
+            '## Install'
+            "Download **Pictaurus-$env:VERSION-x64.msi** below and run it. Then use **Start > Pictaurus > Use Pictaurus as my screen saver**, and press **Settings** to choose your photo folders."
+            ''
+            '- Needs .NET Framework 4.8.1, which comes with Windows 11. On Windows 10, [install it first](https://dotnet.microsoft.com/download/dotnet-framework/net481).'
+            '- The installer isn''t code-signed yet, so Windows SmartScreen may warn you. Choose **More info > Run anyway**.'
+            '- Installing over an older version upgrades it. Your folders and history are kept.'
+            ''
+            "## What's new in $env:VERSION"
+          ) + $section + @('', 'Ideas or bug reports? Please [open an issue](https://github.com/${{ github.repository }}/issues).')
+          $notes | Set-Content release-notes.md -Encoding utf8
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $msi = "Pictaurus-$env:VERSION-x64.msi"
+          Copy-Item Installer/bin/x64/Release/Pictaurus.msi $msi
+          gh release create "${{ github.ref_name }}" $msi --title "Pictaurus $env:VERSION" --notes-file release-notes.md
