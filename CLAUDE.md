@@ -69,6 +69,13 @@ on someone else's machine.
 - Test project: `Pictaurus.Tests`, an SDK-style project targeting `net481`
   with MSTest, referencing the app project. Run it with `dotnet test`.
   `TestAssemblySetup` redirects `Log` to a temp file for the whole run.
+- **Drive the real app without global input.** The owner uses this machine
+  while you work. `keybd_event`/`SendInput`/`SetCursorPos` go to whatever
+  window is in front, and once typed into the owner's browser. Post
+  `WM_KEYDOWN`/`BM_CLICK`/`WM_LBUTTONDOWN` to Pictaurus's own window handles
+  (find them with `EnumWindows`/`EnumChildWindows` by process id), and capture
+  with `PrintWindow`, not `CopyFromScreen`. Only use real input (for example,
+  touch injection) after asking the owner to keep hands off.
 - Some behaviour can only be proven in the real exe, not in the test host:
   for example, long paths (the test host uses legacy path handling), DPI,
   touch, and preview parenting. Verify those by driving `Pictaurus.exe` and say

@@ -20,18 +20,25 @@ namespace Pictaurus
         readonly PlaybackController _playback;
         readonly ISettingsStore _settings;
         readonly ThumbnailStore _thumbnails;
+        readonly TimedVisibility _chrome;        // the X and ? buttons
+        readonly TimedVisibility _versionBadge;  // version and date, lower right, after start-up
+        static readonly TimeSpan ChromeAndBadgeTime = TimeSpan.FromSeconds(15);
+        const int MouseMoveThreshold = 3; // pixels; ignores sensor jitter
         int _nextForm;
         int _lastDrawnForm = -1;
         int _initFrames;
         ScreenForm _gridForm;
+        Point _lastCursor;
 
         public ConsolidatedViewer(PictureViewModel viewModel, PlaybackController playback, ISettingsStore settings,
-            ThumbnailStore thumbnails)
+            ThumbnailStore thumbnails, IClock clock)
         {
             _viewModel = viewModel;
             _playback = playback;
             _settings = settings;
             _thumbnails = thumbnails;
+            _chrome = new TimedVisibility(clock, ChromeAndBadgeTime);
+            _versionBadge = new TimedVisibility(clock, ChromeAndBadgeTime);
             _timer.Tick += TimerTick;
             _timer.Interval = 500; // only compares times; slower ticks save battery
             _timer.Enabled = true;
@@ -50,6 +57,32 @@ namespace Pictaurus
             if (_playback.CheckAutoResume()) SetFormsPaused(false);
             if (_playback.IsAdvanceDue) Navigate(() => _viewModel.GoForward(1), false);
             UpdateCountdown();
+
+            Point cursor = Cursor.Position;
+            if (Math.Abs(cursor.X - _lastCursor.X) > MouseMoveThreshold || Math.Abs(cursor.Y - _lastCursor.Y) > MouseMoveThreshold)
+            {
+                _lastCursor = cursor;
+                NoteInteraction();
+            }
+            UpdateChrome();
+        }
+
+        /// <summary>Any mouse movement, click, tap or key press brings back the X and ? buttons.</summary>
+        void NoteInteraction()
+        {
+            _chrome.Show();
+            UpdateChrome();
+        }
+
+        void UpdateChrome()
+        {
+            bool chrome = _chrome.IsVisible;
+            bool badge = _versionBadge.IsVisible;
+            foreach (ScreenForm form in _forms)
+            {
+                form.SetChromeVisible(chrome);
+                form.SetVersionVisible(badge);
+            }
         }
 
         /// <summary>Moves to a picture and shows it on the next screen in turn.</summary>
@@ -77,6 +110,7 @@ namespace Pictaurus
 
         internal void HandleKeyCommand(Keys key, Keys modifiers, bool isRepeat)
         {
+            NoteInteraction();
             if (IsGridOpen)
             {
                 // The grid waits for a click; Tab or Esc closes it without choosing.
@@ -106,6 +140,10 @@ namespace Pictaurus
                 case Keys.C:
                     CopyCurrentPicture();
                     break;
+                case Keys.I:
+                case Keys.OemQuestion: // the "/ ?" key, with or without Shift
+                    if (!isRepeat) ShowHelp(FormUnderCursor());
+                    break;
                 case Keys.Escape:
                     SaveState();
                     Application.Exit();
@@ -116,13 +154,57 @@ namespace Pictaurus
         /// <summary>A click or tap on a screen: pause, showing the Resume and Close buttons.</summary>
         internal void OnUserInteraction()
         {
+            NoteInteraction();
             _playback.OnUserInteraction();
             SetFormsPaused(true);
+        }
+
+        /// <summary>The ? button, or I / ? on the keyboard.</summary>
+        internal void ShowHelp(ScreenForm form)
+        {
+            NoteInteraction();
+            ShowInfoDialog(form, new InfoDialog(HelpContent.HelpTitle, HelpContent.HelpText,
+                HelpContent.HelpLinkText, HelpContent.IssuesUrl, monospace: true));
+        }
+
+        /// <summary>The version badge was clicked: show what changed in each release.</summary>
+        internal void ShowReleaseNotes(ScreenForm form)
+        {
+            NoteInteraction();
+            ShowInfoDialog(form, new InfoDialog("What's new in " + ReleaseNotes.Current.Label,
+                ReleaseNotes.FormatForDisplay(ReleaseNotes.LoadEmbedded()),
+                HelpContent.ReleaseNotesLinkText, HelpContent.ReleasesUrl));
+        }
+
+        /// <summary>
+        /// Holds the slideshow while the window is open, then carries on in interaction mode. If the
+        /// user opened the web link from the full-screen screensaver, Pictaurus exits so the browser
+        /// isn't hidden behind it.
+        /// </summary>
+        void ShowInfoDialog(ScreenForm owner, InfoDialog dialog)
+        {
+            if (IsGridOpen) return;
+            _playback.HoldIndefinitely();
+            SetFormsPaused(true);
+            using (dialog)
+            {
+                dialog.ShowDialog(owner);
+                _playback.ReleaseHold();
+                SetFormsPaused(_playback.IsPaused);
+                NoteInteraction();
+
+                if (dialog.LinkOpened && _forms.Exists(f => f.TopMost))
+                {
+                    SaveState();
+                    Application.Exit();
+                }
+            }
         }
 
         /// <summary>The Resume button was pressed.</summary>
         internal void Resume()
         {
+            NoteInteraction();
             if (IsGridOpen) HideThumbnailGrid();
             _playback.ResumeManually();
             SetFormsPaused(false);
@@ -254,6 +336,10 @@ namespace Pictaurus
         {
             _initFrames = _forms.Count;
             _viewModel.GoBack(_initFrames);
+            _lastCursor = Cursor.Position;
+            _chrome.Show();
+            _versionBadge.Show();
+            UpdateChrome();
         }
     }
 }

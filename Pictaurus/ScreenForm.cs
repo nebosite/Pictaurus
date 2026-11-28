@@ -47,9 +47,63 @@ namespace Pictaurus
             ShowInTaskbar = false;
             DoubleBuffered = true;
             TopMost = topMost;
+            CreateHelpButtonAndVersionBadge();
             Bounds = bounds;
             Application.AddMessageFilter(this);
             FormClosed += (s, e) => Application.RemoveMessageFilter(this);
+        }
+
+        Button _buttonHelp;
+        Label _versionBadge;
+
+        /// <summary>The ? button sits left of X; the version badge sits in the lower-right corner.</summary>
+        void CreateHelpButtonAndVersionBadge()
+        {
+            _buttonHelp = new Button
+            {
+                Text = "?",
+                Font = buttonClose.Font,
+                Size = buttonClose.Size,
+                Margin = Padding.Empty,
+                Location = new Point(buttonClose.Left - buttonClose.Width - 4, buttonClose.Top),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                UseVisualStyleBackColor = true,
+                TabStop = false,
+            };
+            _buttonHelp.Click += (s, e) => _masterViewer.ShowHelp(this);
+            Controls.Add(_buttonHelp);
+            _buttonHelp.BringToFront();
+
+            _versionBadge = new Label
+            {
+                Text = ReleaseNotes.Current.Label,
+                AutoSize = true,
+                Font = new Font("Arial", 10F),
+                ForeColor = Color.Gainsboro,
+                BackColor = Color.Black,
+                Cursor = Cursors.Hand,
+                Padding = new Padding(6, 3, 6, 3),
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
+                Visible = false,
+            };
+            Controls.Add(_versionBadge);
+            _versionBadge.Location = new Point(ClientSize.Width - _versionBadge.PreferredWidth - 4,
+                ClientSize.Height - _versionBadge.PreferredHeight - 4);
+            _versionBadge.Click += (s, e) => _masterViewer.ShowReleaseNotes(this);
+            _versionBadge.BringToFront();
+        }
+
+        /// <summary>The X and ? buttons.</summary>
+        internal void SetChromeVisible(bool visible)
+        {
+            if (_buttonHelp == null || buttonClose.Visible == visible) return;
+            buttonClose.Visible = visible;
+            _buttonHelp.Visible = visible;
+        }
+
+        internal void SetVersionVisible(bool visible)
+        {
+            if (_versionBadge != null && _versionBadge.Visible != visible) _versionBadge.Visible = visible;
         }
 
         /// <summary>A child window filling the control panel's preview box.</summary>
@@ -119,8 +173,13 @@ namespace Pictaurus
 
         public bool PreFilterMessage(ref Message msg)
         {
+            if (msg.Msg != WM_KEYDOWN && msg.Msg != WM_KEYUP) return false;
+
+            // Keys meant for a dialog (help, release notes, settings) must reach it untouched.
+            Control target = Control.FromChildHandle(msg.HWnd);
+            if (!(target?.FindForm() is ScreenForm)) return false;
+
             if (msg.Msg == WM_KEYUP) return true;
-            if (msg.Msg != WM_KEYDOWN) return false;
 
             // WParam is pointer-sized; a direct (int) cast can overflow on 64-bit.
             var key = (Keys)(int)(msg.WParam.ToInt64() & 0xFFFF);
@@ -306,6 +365,7 @@ namespace Pictaurus
             _currentBitmap?.Dispose();
             _currentBitmap = null;
             _captionFont.Dispose();
+            _versionBadge?.Font.Dispose();
         }
 
         private void displayPanel_Layout(object sender, LayoutEventArgs e)

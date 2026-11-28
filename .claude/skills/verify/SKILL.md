@@ -28,6 +28,9 @@ observed at each step, including anything you could not check.
    - Read the lines the run added to `%LocalAppData%\Pictaurus\log.txt`. Any
      `ERROR` line is a failure to investigate, even if the window looked fine.
    - If settings code changed, also launch with `/c`.
+   - To press keys or click buttons, post messages to Pictaurus's own windows
+     (see CLAUDE.md, "Drive the real app without global input"). Never send
+     global keyboard or mouse input.
    - Behaviour you can't observe (visual output, key handling, multi-monitor):
      list exact manual steps for the user to check.
 

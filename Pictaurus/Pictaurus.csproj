@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Release notes shown in the app (click the version badge). -->
+    <EmbeddedResource Include="..\CHANGELOG.md" LogicalName="Pictaurus.CHANGELOG.md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Update="ScreenForm.cs" SubType="Form" />
     <Compile Update="SettingsForm.cs" SubType="Form" />
     <Compile Update="Properties\Resources.Designer.cs" AutoGen="True" DependentUpon="Resources.resx" DesignTime="True" />

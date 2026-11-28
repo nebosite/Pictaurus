@@ -249,3 +249,23 @@ Tests to write first, in order:
       Resume button also closes it. Preview mode records nothing. Verified
       live: the grid opened, clicking item 3 showed that picture and made it
       the newest entry, and the thumbnails were still there after a restart.
+
+## Phase 6: Version, auto-hiding buttons, help (2026-11-28)
+
+- [x] **6.1 Versioning.** The version is now 2.0.0. `CHANGELOG.md` (repo
+      root) is embedded in the app and is the single list of changes. A unit
+      test fails if its newest heading disagrees with `AssemblyInfo.cs`. The
+      lower-right badge reads "Pictaurus 2.0.0 · 2026-11-28" for 15 seconds
+      after start-up, and clicking it opens the release notes.
+- [x] **6.2 Auto-hiding X.** The X (and ?) buttons hide after 15 seconds and
+      come back on any interaction: mouse movement of more than 3 px, a click,
+      a tap, or any key. (`TimedVisibility` is unit-tested.)
+- [x] **6.3 Help.** The ? button left of X, or the I / ? keys, open a help
+      window with the controls and a link to the GitHub issues page for ideas
+      and bug reports. Opening the link from the full-screen screensaver exits
+      Pictaurus, so the browser isn't hidden behind it. The slideshow is held
+      while a help or release-notes window is open. The keyboard filter now
+      ignores keys aimed at dialogs, so Esc closes the dialog, not the app.
+      Verified live by posting messages to the app's own windows (badge click,
+      I, ?, the ? button, Esc/Enter in dialogs). Opening the link itself was
+      not exercised, to avoid launching a browser on the owner's machine.

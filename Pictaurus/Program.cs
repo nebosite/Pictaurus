@@ -57,7 +57,7 @@ namespace Pictaurus
             var playback = new PlaybackController(clock, AdvanceInterval);
             var thumbnails = new ThumbnailStore(ThumbnailStore.DefaultDirectory, clock);
             thumbnails.Load();
-            return new ConsolidatedViewer(viewModel, playback, settings, thumbnails);
+            return new ConsolidatedViewer(viewModel, playback, settings, thumbnails, clock);
         }
 
         static void RunConfigure(ISettingsStore settings, IntPtr owner)
