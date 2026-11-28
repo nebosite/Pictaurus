@@ -1,18 +1,15 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-
-namespace Pictaurus
+﻿namespace Pictaurus
 {
-    class Picture
+    internal class Picture
     {
-        public string Name { get; set; }
-        public int Index { get; set; }
-        public PictureFolder Parent { get; set; }
-        public Picture(string fileName) 
+        public Picture(string fileName)
         {
-            this.Name = fileName;  
+            Name = fileName;
         }
+
+        /// <summary>Full path of the image file.</summary>
+        public string Name { get; private set; }
+
+        public PictureFolder Parent { get; set; }
     }
 }

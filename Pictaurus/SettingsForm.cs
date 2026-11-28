@@ -9,19 +9,22 @@ using System.Windows.Forms;
 
 namespace Pictaurus
 {
-    public partial class SettingsForm : Form
+    internal partial class SettingsForm : Form
     {
-        
+        readonly ISettingsStore _settings;
+        readonly List<string> _folders;
 
-        public SettingsForm()
+        public SettingsForm(ISettingsStore settings)
         {
             InitializeComponent();
-            listBoxFolders.DataSource = Settings.Folders;
+            _settings = settings;
+            _folders = new List<string>(settings.LoadFolders());
+            listBoxFolders.DataSource = _folders;
         }
 
         private void buttonOK_Click(object sender, EventArgs e)
         {
-            Settings.SaveSettings();
+            _settings.SaveFolders(_folders);
             Close();
         }
 
@@ -33,15 +36,15 @@ namespace Pictaurus
         private void buttonDeleteFolder_Click(object sender, EventArgs e)
         {
             int index = listBoxFolders.SelectedIndex;
-            if (index < 0 || index >= Settings.Folders.Count || Settings.Folders.Count == 0) return;
-            Settings.Folders.RemoveAt(index);
+            if (index < 0 || index >= _folders.Count) return;
+            _folders.RemoveAt(index);
             RefreshFolderListBox();
         }
 
         private void RefreshFolderListBox()
         {
             listBoxFolders.DataSource = null;
-            listBoxFolders.DataSource = Settings.Folders;
+            listBoxFolders.DataSource = _folders;
             listBoxFolders.Invalidate();   
         }
 
@@ -55,7 +58,7 @@ namespace Pictaurus
             DialogResult result = picker.ShowDialog();
             if (result == System.Windows.Forms.DialogResult.OK)
             {
-                Settings.Folders.Add(picker.SelectedPath);
+                _folders.Add(picker.SelectedPath);
                 lastDirectory = picker.SelectedPath;
                 RefreshFolderListBox();
             }
@@ -65,15 +68,6 @@ namespace Pictaurus
         private void buttonCancel_Click(object sender, EventArgs e)
         {
             Close();
-        }
-    }
-
-    class ObservableList<T> : List<T>, IObservable<T>
-    {
-
-        public IDisposable Subscribe(IObserver<T> observer)
-        {
-            throw new NotImplementedException();
         }
     }
 }

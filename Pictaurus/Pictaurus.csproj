@@ -76,6 +76,19 @@
   <ItemGroup>
     <Compile Include="ConsolidatedViewer.cs" />
     <Compile Include="Log.cs" />
+    <Compile Include="CommandLine.cs" />
+    <Compile Include="FileSystem.cs" />
+    <Compile Include="IClock.cs" />
+    <Compile Include="IFileSystem.cs" />
+    <Compile Include="ImageFit.cs" />
+    <Compile Include="IPictureSource.cs" />
+    <Compile Include="ISettingsStore.cs" />
+    <Compile Include="PictureCaption.cs" />
+    <Compile Include="PlaybackController.cs" />
+    <Compile Include="RegistrySettingsStore.cs" />
+    <Compile Include="ScreenSaverMode.cs" />
+    <Compile Include="SystemClock.cs" />
+    <Compile Include="Win32Window.cs" />
     <Compile Include="Picture.cs" />
     <Compile Include="PictureFolder.cs" />
     <Compile Include="PictureRepository.cs" />
@@ -88,7 +101,6 @@
     </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="Settings.cs" />
     <Compile Include="SettingsForm.cs">
       <SubType>Form</SubType>
     </Compile>

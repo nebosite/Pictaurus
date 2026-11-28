@@ -1,98 +1,74 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Diagnostics;
-using Microsoft.Win32;
-using System.Windows.Forms;
-using System.Threading;
 
 namespace Pictaurus
 {
-    class PictureViewModel
+    /// <summary>
+    /// Navigation state. Left/Right walk the history of pictures shown (Right past the end picks
+    /// a new random picture). Up/Down browse within the current picture's folder and don't change
+    /// the history.
+    /// </summary>
+    internal class PictureViewModel
     {
-        const string RECENTPICTURES_REGNAME = "RecentPictures";
-        public Picture CurrentPicture { get; set; }
-        PictureRepository _repository = PictureRepository.Instance;
-        List<Picture> _recentPictures = new List<Picture>();
-        int _picturePointer = 0;
+        public const int RecentPicturesToKeep = 30;
 
-        public DateTime lastTurn = DateTime.MinValue;
-        public PictureViewModel()
+        readonly IPictureSource _source;
+        readonly List<Picture> _history = new List<Picture>();
+        int _pointer = -1;
+
+        public PictureViewModel(IPictureSource source, IEnumerable<string> recentNames)
         {
-            string[] recentNames = (string[])Application.UserAppDataRegistry.GetValue(RECENTPICTURES_REGNAME);
-
-            if (recentNames != null)
+            _source = source;
+            foreach (string name in recentNames ?? Enumerable.Empty<string>())
             {
-                _repository.LoadRecentHints(recentNames);
-                foreach (string name in recentNames)
-                {
-                    Picture recentPic = _repository.GetPictureByName(name);
-                    if (recentPic != null) _recentPictures.Add(recentPic);
-                }
-                if(_recentPictures.Count > 0)
-                {
-                    _picturePointer = _recentPictures.Count - 1;
-                    CurrentPicture = _recentPictures[_picturePointer];
-                }
+                Picture picture = source.AddKnownFile(name);
+                if (picture != null) _history.Add(picture);
             }
+
+            _pointer = _history.Count - 1;
+            if (_pointer >= 0) CurrentPicture = _history[_pointer];
         }
 
-        public void SaveState()
-        {
-
-            List<string> recentNames = new List<string>();
-            int i = _recentPictures.Count - 30;
-            if (i < 0) i = 0;
-            for(; i < _recentPictures.Count; i++)
-            {
-                recentNames.Add(_recentPictures[i].Name);
-            }
-            Application.UserAppDataRegistry.SetValue(RECENTPICTURES_REGNAME, recentNames.ToArray());
-        }
+        public Picture CurrentPicture { get; private set; }
 
         internal void GoBack(int steps)
         {
-            lastTurn = DateTime.Now;
-            _picturePointer -= steps;
-
-            if (_picturePointer < 0) _picturePointer = 0;
-            if(_recentPictures.Count > 0)  CurrentPicture = _recentPictures[_picturePointer];
-            Debug.WriteLine("P: " + _picturePointer);
+            if (_history.Count == 0) return;
+            _pointer = Math.Max(0, _pointer - steps);
+            CurrentPicture = _history[_pointer];
         }
 
         internal void GoForward(int steps)
         {
-            lastTurn = DateTime.Now;
-            _picturePointer += steps;
-
-            if (_picturePointer >= _recentPictures.Count)
+            long target = (long)_pointer + steps;
+            if (target >= _history.Count)
             {
-                _picturePointer = _recentPictures.Count;
-                Picture newPicture = _repository.GetRandomPicture();
-                if (newPicture != null) _recentPictures.Add(newPicture);
+                Picture next = _source.GetRandomPicture();
+                if (next != null) _history.Add(next);
+                target = _history.Count - 1;
             }
 
-            if (_picturePointer <= _recentPictures.Count) CurrentPicture = _recentPictures[_picturePointer];
-            else CurrentPicture = null;
-            Debug.WriteLine("P: " + _picturePointer);
+            _pointer = (int)target;
+            CurrentPicture = _pointer >= 0 ? _history[_pointer] : null;
         }
 
-        internal void GoUp(int stepSize)
+        internal void GoUp(int steps)
         {
-            lastTurn = DateTime.Now;
-            PictureFolder parent = _recentPictures[_picturePointer].Parent;
-            CurrentPicture = parent.GetPrev(_recentPictures[_picturePointer], stepSize);
-            _recentPictures[_picturePointer] = CurrentPicture;
+            if (CurrentPicture?.Parent == null) return;
+            CurrentPicture = CurrentPicture.Parent.GetPrev(CurrentPicture, steps);
         }
 
-        internal void GoDown(int stepSize)
+        internal void GoDown(int steps)
         {
-            lastTurn = DateTime.Now;
-            PictureFolder parent = _recentPictures[_picturePointer].Parent;
-            CurrentPicture = parent.GetNext(_recentPictures[_picturePointer], stepSize);
-            _recentPictures[_picturePointer] = CurrentPicture;
-            
+            if (CurrentPicture?.Parent == null) return;
+            CurrentPicture = CurrentPicture.Parent.GetNext(CurrentPicture, steps);
+        }
+
+        /// <summary>The most recent history entries, oldest first, for saving between runs.</summary>
+        public IList<string> RecentNames()
+        {
+            return _history.Skip(Math.Max(0, _history.Count - RecentPicturesToKeep)).Select(p => p.Name).ToList();
         }
     }
 }

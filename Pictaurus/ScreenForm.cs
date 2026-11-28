@@ -13,7 +13,7 @@ using System.Threading;
 namespace Pictaurus
 {
 
-    public partial class ScreenForm : Form, IMessageFilter
+    internal partial class ScreenForm : Form, IMessageFilter
     {
         #region Preview API's
 
@@ -29,6 +29,7 @@ namespace Pictaurus
         [DllImport("user32.dll")]
         static extern bool GetClientRect(IntPtr hWnd, out Rectangle lpRect);
 
+
         #endregion
 
         bool IsPreviewMode = false;
@@ -39,7 +40,7 @@ namespace Pictaurus
 
         public Panel DisplayPanel { get { return displayPanel; } }
 
-        public ScreenForm(Rectangle bounds, ConsolidatedViewer masterViewer)
+        internal ScreenForm(Rectangle bounds, ConsolidatedViewer masterViewer)
         {
             _masterViewer = masterViewer;
             SetupScreenSaver();
@@ -49,7 +50,7 @@ namespace Pictaurus
             this.FormClosed += (s, e) => Application.RemoveMessageFilter(this); 
         }
 
-        public ScreenForm(IntPtr PreviewHandle, ConsolidatedViewer masterViewer)
+        internal ScreenForm(IntPtr PreviewHandle, ConsolidatedViewer masterViewer)
         {
             _masterViewer = masterViewer;
             InitializeComponent();
@@ -108,13 +109,6 @@ namespace Pictaurus
             //_masterViewer.KeyDown(sender, e);
         }
 
-        static bool shiftIsPressed;
-        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-        {
-            Debug.WriteLine("POST: " + msg.Msg + "," + msg.LParam + "," + msg.WParam + "," + msg.Result + "," + keyData + "(" + (int)keyData + ")");
-            //_masterViewer.HandleKeyCommand(keys
-            return base.ProcessCmdKey(ref msg, keyData);
-        }
         private void buttonClose_Click(object sender, EventArgs e)
         {
             _masterViewer.SaveState();
@@ -135,48 +129,25 @@ namespace Pictaurus
             }
         }
 
-        const int WM_KEYUP = 0x0101;
         const int WM_KEYDOWN = 0x0100;
-        const int WM_TIMER = 0x0113;
-        static Dictionary<int, bool> _keyDownState = new Dictionary<int, bool>();
-        static ScreenForm()
-        {
-            foreach (int key in Enum.GetValues(typeof(Keys)))
-            {
-                if(!_keyDownState.ContainsKey(key)) _keyDownState.Add(key, false);
-            }
-        }
+        const int WM_KEYUP = 0x0101;
+        const long KeyRepeatFlag = 1L << 30; // lParam bit 30: the key was already down
 
         public bool PreFilterMessage(ref Message msg)
         {
-            if (msg.Msg != WM_KEYDOWN && msg.Msg != WM_KEYUP) return false;
-            // WParam is pointer-sized; on 64-bit a direct (int) cast of a large value overflows.
-            int wParam = (int)(msg.WParam.ToInt64() & 0xFFFF);
-            if(msg.Msg == WM_KEYDOWN)
-            {
-                _keyDownState[wParam] = true;
-                _masterViewer.HandleKeyCommand((Keys)wParam,
-                    _keyDownState[(int)Keys.LShiftKey] | _keyDownState[(int)Keys.RShiftKey] | _keyDownState[(int)Keys.Shift] | _keyDownState[(int)Keys.ShiftKey],
-                    _keyDownState[(int)Keys.Control] | _keyDownState[(int)Keys.ControlKey] | _keyDownState[(int)Keys.LControlKey] | _keyDownState[(int)Keys.RControlKey],
-                    _keyDownState[(int)Keys.Alt]);
+            if (msg.Msg == WM_KEYUP) return true;
+            if (msg.Msg != WM_KEYDOWN) return false;
 
-                return true;
-            }
-            else if(msg.Msg == WM_KEYUP)
-            {
-                _keyDownState[wParam] = false;     
-                return true;
-            }
-            else if (msg.Msg == WM_TIMER)
-            {
-            }
-            return false;
+            // WParam is pointer-sized; a direct (int) cast can overflow on 64-bit.
+            var key = (Keys)(int)(msg.WParam.ToInt64() & 0xFFFF);
+            bool isRepeat = (msg.LParam.ToInt64() & KeyRepeatFlag) != 0;
+            _masterViewer.HandleKeyCommand(key, Control.ModifierKeys, isRepeat);
+            return true;
         }
 
         private void buttonResume_Click(object sender, EventArgs e)
         {
             _masterViewer.Resume();
-            buttonResume.Visible = false;
         }
 
         internal void Resume()
@@ -198,8 +169,17 @@ namespace Pictaurus
             return _currentBitmap;
         }
 
+        /// <summary>The picture this screen is showing.</summary>
+        internal Picture CurrentPicture { get; private set; }
+
+        internal void ShowPicture(Picture picture)
+        {
+            CurrentPicture = picture;
+            SetBitmap(picture.Name);
+        }
+
         Bitmap _currentBitmap;
-        internal void SetBitmap(string bitmapPath)
+        void SetBitmap(string bitmapPath)
         {
             try
             {

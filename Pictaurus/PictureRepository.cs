@@ -1,105 +1,119 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using System.IO;
+using System.Security;
 using System.Threading;
-using System.Windows.Forms;
 
 namespace Pictaurus
 {
-    public class PictureRepository
+    /// <summary>
+    /// Every picture found under the configured folders. Folders are scanned on background
+    /// threads; one unreadable directory is logged and skipped without stopping the rest.
+    /// </summary>
+    internal class PictureRepository : IPictureSource
     {
-        static PictureRepository _theInstance;
-        Dictionary<string, PictureFolder> _folders = new Dictionary<string, PictureFolder>();
-        List<Picture> _allPictures = new List<Picture>();
-        Dictionary<string, Picture> _pictureLookup = new Dictionary<string, Picture>();
-        Random _rand = new Random();
+        static readonly HashSet<string> SupportedExtensions =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".bmp", ".png" };
 
-        public static PictureRepository Instance
+        readonly IFileSystem _fileSystem;
+        readonly Random _random;
+        readonly object _lock = new object();
+        readonly List<Picture> _allPictures = new List<Picture>();
+        readonly Dictionary<string, Picture> _byPath = new Dictionary<string, Picture>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, PictureFolder> _folders = new Dictionary<string, PictureFolder>(StringComparer.OrdinalIgnoreCase);
+
+        public PictureRepository(IFileSystem fileSystem, Random random = null)
         {
-            get
+            _fileSystem = fileSystem;
+            _random = random ?? new Random();
+        }
+
+        public int Count
+        {
+            get { lock (_lock) return _allPictures.Count; }
+        }
+
+        /// <summary>Scans each folder on a thread-pool thread and returns immediately.</summary>
+        public void StartScan(IEnumerable<string> folders)
+        {
+            foreach (string folder in folders)
             {
-                if (_theInstance == null) _theInstance = new PictureRepository();
-                return _theInstance;
+                string root = folder;
+                ThreadPool.QueueUserWorkItem(_ => Scan(root));
             }
         }
 
-        private PictureRepository()
-        {
-            foreach (string path in Settings.Folders)
-            {
-                ThreadPool.QueueUserWorkItem(FileLoadWorker, path);
-            }         
-        }
-
-        void FileLoadWorker(object state)
+        /// <summary>Scans a folder tree synchronously.</summary>
+        public void Scan(string directory)
         {
             try
             {
-                AddFiles((string)state);
-            }
-            catch (Exception e)
-            {
-                Log.Error("Failed scanning " + state, e);
-            }
-        }
-
-        private void AddFiles(string startPath)
-        {
-            foreach (string file in Directory.GetFiles(startPath))
-            {
-                string extension = Path.GetExtension(file).ToLower();
-                if (extension == ".jpg" || extension == ".bmp" || extension == ".png")
+                foreach (string file in _fileSystem.GetFiles(directory))
                 {
-                    AddFile(file);
+                    if (SupportedExtensions.Contains(Path.GetExtension(file))) Add(file);
                 }
-            };
 
-            foreach (string directory in Directory.GetDirectories(startPath))
+                foreach (string subdirectory in _fileSystem.GetDirectories(directory))
+                {
+                    if (!_fileSystem.IsReparsePoint(subdirectory)) Scan(subdirectory);
+                }
+            }
+            catch (Exception e) when (IsFileSystemError(e))
             {
-                AddFiles(directory);
+                Log.Error("Skipping folder that can't be read: " + directory, e);
             }
         }
 
-        private void AddFile(string file)
+        public Picture GetRandomPicture()
         {
-            lock (_allPictures)
-            {
-                if (_pictureLookup.ContainsKey(file)) return;
-                string folderName = Path.GetDirectoryName(file).ToLower();
-
-                Picture newPicture = new Picture(file);
-                if (!_folders.ContainsKey(folderName)) _folders.Add(folderName, new PictureFolder(folderName));
-
-                _allPictures.Add(newPicture);
-                _folders[folderName].AddPicture(newPicture);
-                _pictureLookup.Add(file, newPicture);
-            }
-        }
-
-        internal Picture GetRandomPicture()
-        {
-            lock (_allPictures)
+            lock (_lock)
             {
                 if (_allPictures.Count == 0) return null;
-                int pictureNumber = _rand.Next(_allPictures.Count);
-                return _allPictures[pictureNumber];
+                return _allPictures[_random.Next(_allPictures.Count)];
             }
         }
 
-        internal Picture GetPictureByName(string name)
+        public Picture AddKnownFile(string path)
         {
-            lock (_allPictures)
+            try
             {
-                if (!_pictureLookup.ContainsKey(name)) return null;
-                return _pictureLookup[name];
+                if (string.IsNullOrWhiteSpace(path) || !_fileSystem.FileExists(path)) return null;
+                return Add(path);
+            }
+            catch (Exception e) when (IsFileSystemError(e))
+            {
+                Log.Error("Ignoring recent picture: " + path, e);
+                return null;
             }
         }
 
-        internal void LoadRecentHints(string[] recentNames)
+        Picture Add(string file)
         {
-            foreach (var name in recentNames) AddFile(name);
+            lock (_lock)
+            {
+                Picture existing;
+                if (_byPath.TryGetValue(file, out existing)) return existing;
+
+                string folderName = Path.GetDirectoryName(file);
+                PictureFolder folder;
+                if (!_folders.TryGetValue(folderName, out folder))
+                {
+                    folder = new PictureFolder(folderName);
+                    _folders.Add(folderName, folder);
+                }
+
+                var picture = new Picture(file);
+                folder.AddPicture(picture);
+                _allPictures.Add(picture);
+                _byPath.Add(file, picture);
+                return picture;
+            }
+        }
+
+        static bool IsFileSystemError(Exception e)
+        {
+            return e is IOException || e is UnauthorizedAccessException || e is SecurityException
+                || e is ArgumentException || e is NotSupportedException;
         }
     }
 }

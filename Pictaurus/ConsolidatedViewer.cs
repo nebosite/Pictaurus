@@ -1,138 +1,126 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Windows.Forms;
 using System.Drawing;
-using System.Diagnostics;
-using System.Threading;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
 
 namespace Pictaurus
 {
     /// <summary>
-    /// Consolidates all of the display windows
+    /// Coordinates all of the display windows: it advances pictures round-robin across the
+    /// screens, handles keyboard commands, and draws.
     /// </summary>
-    public class ConsolidatedViewer
+    internal class ConsolidatedViewer
     {
-        System.Windows.Forms.Timer newPictureTimer = new System.Windows.Forms.Timer();
-        List<ScreenForm> forms = new List<ScreenForm>();
-        Dictionary<Panel, ScreenForm> formLookup = new Dictionary<Panel, ScreenForm>();
-        int _currentForm = 0;
-        PictureViewModel viewModel = new PictureViewModel();
-        DateTime nextUpdate;
-        public Color BackgroundColor { get; set; }
-        double _secondsBetweenChange = 5;
-        int _resumeSeconds = 120;
-        Font pictureFont;
+        readonly Timer _timer = new Timer();
+        readonly List<ScreenForm> _forms = new List<ScreenForm>();
+        readonly Dictionary<Panel, ScreenForm> _formLookup = new Dictionary<Panel, ScreenForm>();
+        readonly PictureViewModel _viewModel;
+        readonly PlaybackController _playback;
+        readonly ISettingsStore _settings;
+        int _nextForm;
+        int _lastDrawnForm = -1;
+        int _initFrames;
+        Font _captionFont;
 
-        public ConsolidatedViewer()
+        public ConsolidatedViewer(PictureViewModel viewModel, PlaybackController playback, ISettingsStore settings)
         {
+            _viewModel = viewModel;
+            _playback = playback;
+            _settings = settings;
             BackgroundColor = Color.Black;
-            newPictureTimer.Tick += NewPictureTimerTick;
-            newPictureTimer.Interval = 200;
-            newPictureTimer.Enabled = true;
-            nextUpdate = DateTime.Now.AddSeconds(_secondsBetweenChange);
+            _timer.Tick += TimerTick;
+            _timer.Interval = 200;
+            _timer.Enabled = true;
         }
 
-        void NewPictureTimerTick(object sender, EventArgs e)
+        public Color BackgroundColor { get; set; }
+
+        void TimerTick(object sender, EventArgs e)
         {
-            if (initFrames > 0)
+            if (_initFrames > 0)
             {
-                initFrames--;
-                nextUpdate = DateTime.MinValue;
+                _initFrames--;
+                _playback.AdvanceImmediately();
             }
 
-            if (!_paused && DateTime.Now > nextUpdate)
-            {
-                PanelAction(() => viewModel.GoForward(1), false);
-            }
-
-            if (_paused)
-            {
-                if ((DateTime.Now - viewModel.lastTurn).TotalSeconds > _resumeSeconds) Resume();
-            }
+            if (_playback.CheckAutoResume()) SetFormsPaused(false);
+            if (_playback.IsAdvanceDue) Navigate(() => _viewModel.GoForward(1), false);
         }
 
-        private void GoNextPanel()
+        /// <summary>Moves to a picture and shows it on the next screen in turn.</summary>
+        void Navigate(Action move, bool byUser)
         {
-            if (forms.Count > 0)
+            move();
+            Picture picture = _viewModel.CurrentPicture;
+            if (picture == null || _forms.Count == 0) return; // nothing found yet: try again next tick
+
+            ScreenForm form = _forms[_nextForm];
+            form.ShowPicture(picture);
+            DrawMe(form.DisplayPanel);
+            _lastDrawnForm = _nextForm;
+            _nextForm = (_nextForm + 1) % _forms.Count;
+
+            if (byUser)
             {
-                DrawMe(forms[_currentForm].DisplayPanel);
-                _currentForm++;
-                if (_currentForm >= forms.Count) _currentForm = 0;
+                _playback.OnUserNavigated();
+                SetFormsPaused(true);
             }
-            nextUpdate = DateTime.Now.AddSeconds(_secondsBetweenChange);
+            _playback.OnAdvanced();
         }
 
         internal void DrawMe(object sender)
         {
-            Panel displayPanel = sender as Panel;
-            ScreenForm parentForm = formLookup[displayPanel];
-            Graphics g = Graphics.FromHwnd(displayPanel.Handle);
-
+            var displayPanel = (Panel)sender;
+            ScreenForm parentForm = _formLookup[displayPanel];
             Bitmap bitmap = parentForm.GetCurrentBitmap();
             if (bitmap == null) return;
+
+            Rectangle target = ImageFit.Fit(bitmap.Size, displayPanel.ClientSize);
+            if (target.IsEmpty) return;
+
             try
             {
-
-                double ratioHeight = (double)displayPanel.Height / bitmap.Height;
-                double masterRatio = (double)displayPanel.Width / bitmap.Width;
-                if (ratioHeight < masterRatio) masterRatio = ratioHeight;
-                Bitmap displayBitmap = new Bitmap(bitmap, (int)(bitmap.Width * masterRatio), (int)(bitmap.Height * masterRatio));
-                //bitmap.Dispose();
-                g.Clear(BackgroundColor);
-                g.DrawImage(
-                    displayBitmap,
-                    displayPanel.Width / 2 - displayBitmap.Width / 2,
-                    displayPanel.Height / 2 - displayBitmap.Height / 2);
-                displayBitmap.Dispose();
-
-                string[] parts = viewModel.CurrentPicture.Name.Split('\\');
-                string labelText = "";
-
-                int partCount = 2;
-                for (int i = 0; i < partCount; i++)
+                using (Graphics g = Graphics.FromHwnd(displayPanel.Handle))
+                using (var displayBitmap = new Bitmap(bitmap, target.Size))
                 {
-                    int index = parts.Length - partCount + i;
-                    if (index < 0) continue;
-                    if (labelText.Length > 0) labelText += "\\";
-                    labelText += parts[index];
-                }
+                    g.Clear(BackgroundColor);
+                    g.DrawImage(displayBitmap, target.Location);
 
-                if(_paused)
-                {
-                    g.DrawString(labelText, pictureFont, Brushes.Black, 1, 1);
-                    g.DrawString(labelText, pictureFont, Brushes.White, 0, 0);
+                    if (_playback.IsPaused && parentForm.CurrentPicture != null)
+                    {
+                        string caption = PictureCaption.FromPath(parentForm.CurrentPicture.Name);
+                        g.DrawString(caption, _captionFont, Brushes.Black, 1, 1);
+                        g.DrawString(caption, _captionFont, Brushes.White, 0, 0);
+                    }
                 }
             }
-            catch (System.Exception err)
+            catch (Exception e) when (e is ExternalException || e is ArgumentException || e is OutOfMemoryException)
             {
-                Debug.WriteLine("ERROR: "+ err.ToString());
+                Log.Error("Drawing failed for " + parentForm.CurrentPicture?.Name, e);
             }
         }
 
-        internal void HandleKeyCommand(Keys key, bool shiftIsPressed, bool ctrlIsPressed, bool altIsPressed)
+        internal void HandleKeyCommand(Keys key, Keys modifiers, bool isRepeat)
         {
             int stepSize = 1;
-            if (shiftIsPressed) stepSize = 10;
-            if (ctrlIsPressed) stepSize = 100000;
-
-            //Debug.WriteLine(shiftIsPressed + "," + ctrlIsPressed + "," + altIsPressed);
+            if ((modifiers & Keys.Shift) != 0) stepSize = 10;
+            if ((modifiers & Keys.Control) != 0) stepSize = 100000;
 
             switch (key)
             {
-                case Keys.Left:  PanelAction(() => viewModel.GoBack(stepSize), true);  break;
-                case Keys.Right: PanelAction(() => viewModel.GoForward(stepSize), true); break;
-                case Keys.Up: PanelAction(() => viewModel.GoUp(stepSize), true); break;
-                case Keys.Down: PanelAction(() => viewModel.GoDown(stepSize), true); break;
+                case Keys.Left: Navigate(() => _viewModel.GoBack(stepSize), true); break;
+                case Keys.Right: Navigate(() => _viewModel.GoForward(stepSize), true); break;
+                case Keys.Up: Navigate(() => _viewModel.GoUp(stepSize), true); break;
+                case Keys.Down: Navigate(() => _viewModel.GoDown(stepSize), true); break;
                 case Keys.P:
                 case Keys.Space:
-                    _resumeSeconds = key == Keys.P ? 7200 : 120; // hard pause is 2 hours, soft pause is 2 minutes
-                    if (!_paused) Pause(); 
-                    else Resume();
+                    if (isRepeat) break; // holding the key down must not toggle back and forth
+                    _playback.TogglePause(hard: key == Keys.P);
+                    SetFormsPaused(_playback.IsPaused);
                     break;
                 case Keys.C:
-                    Clipboard.SetImage(forms[_currentForm].GetCurrentBitmap());
+                    CopyCurrentPicture();
                     break;
                 case Keys.Escape:
                     SaveState();
@@ -141,71 +129,55 @@ namespace Pictaurus
             }
         }
 
-        void PanelAction(Action action, bool pause)
-        {
-            try
-            {
-                action();
-                forms[_currentForm].SetBitmap(viewModel.CurrentPicture.Name);
-            }
-            catch(Exception e)
-            {
-                // Ignore exceptions here
-            }
-            if (pause)
-            {
-                Pause();
-                _resumeSeconds = 8;
-            }
-            GoNextPanel();
-        }
-
-        bool _paused = false;
-        private void Pause()
-        {
-            _paused = true;
-            foreach (var form in forms) form.Pause();
-        }
-
+        /// <summary>The Resume button was pressed.</summary>
         internal void Resume()
         {
-            _paused = false;
-            foreach (var form in forms) form.Resume();
+            _playback.ResumeManually();
+            SetFormsPaused(false);
+        }
+
+        void CopyCurrentPicture()
+        {
+            if (_lastDrawnForm < 0) return;
+            Bitmap bitmap = _forms[_lastDrawnForm].GetCurrentBitmap();
+            if (bitmap == null) return;
+
+            try
+            {
+                Clipboard.SetImage(bitmap);
+            }
+            catch (ExternalException e)
+            {
+                Log.Error("Couldn't copy the picture: the clipboard is in use", e);
+            }
+        }
+
+        void SetFormsPaused(bool paused)
+        {
+            foreach (ScreenForm form in _forms)
+            {
+                if (paused) form.Pause();
+                else form.Resume();
+            }
         }
 
         internal void AddForm(ScreenForm screenForm)
         {
-            if (pictureFont == null)
-            {
-                pictureFont = new Font("Arial", 14f);
-            }
-            this.forms.Add(screenForm);
-            formLookup.Add(screenForm.DisplayPanel, screenForm);
-
+            if (_captionFont == null) _captionFont = new Font("Arial", 14f);
+            _forms.Add(screenForm);
+            _formLookup.Add(screenForm.DisplayPanel, screenForm);
         }
 
         internal void SaveState()
         {
-            viewModel.SaveState();
+            _settings.SaveRecentPictures(_viewModel.RecentNames());
         }
 
-        int initFrames = 0;
+        /// <summary>Called once the forms exist: re-shows the most recent pictures, one per screen.</summary>
         internal void Init()
         {
-            initFrames = forms.Count;
-            viewModel.GoBack(initFrames);
-            
-             
-            //ThreadPool.QueueUserWorkItem((s) =>
-            //    {
-            //        for (int i = 0; i < forms.Count; i++)
-            //        {
-            //            PanelAction(() => viewModel.GoForward(1), false);
-            //        }
-            //    });
-
+            _initFrames = _forms.Count;
+            _viewModel.GoBack(_initFrames);
         }
     }
-
-
 }

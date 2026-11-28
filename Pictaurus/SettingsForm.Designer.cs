@@ -1,6 +1,6 @@
 ﻿namespace Pictaurus
 {
-    partial class SettingsForm
+    internal partial class SettingsForm
     {
         /// <summary>
         /// Required designer variable.

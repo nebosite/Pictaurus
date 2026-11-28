@@ -1,6 +1,6 @@
 ﻿namespace Pictaurus
 {
-    partial class ScreenForm
+    internal partial class ScreenForm
     {
         /// <summary>
         /// Required designer variable.

@@ -27,47 +27,65 @@ follows the CLAUDE.md ethic: write a failing test, fix the code, then run
 
 ## Phase 1: Crashes and correctness bugs
 
-- [ ] **1.1 Fix the out-of-range index in `GoForward`.** `<=` should be `<`
+- [x] **1.1 Fix the out-of-range index in `GoForward`.** `<=` should be `<`
       (`PictureViewModel.cs:76`). It throws when there is no picture yet, for
       example at first start on an empty or slow folder. **(verified)**
-- [ ] **1.2 Fix the pause regression in the uncommitted `ConsolidatedViewer`
+- [x] **1.2 Fix the pause regression in the uncommitted `ConsolidatedViewer`
       change.** After a soft or hard pause auto-resumes, `_resumeSeconds` stays
       at 120 or 7200 s, so the next arrow-key press pauses for 2 minutes or 2
       hours. Reset the dwell inside `Resume()`, and make
       `DEFAULT_DWELL_SECONDS` a `const`. **(verified)**
-- [ ] **1.3 Measure pause duration from when the pause began, not from
+- [x] **1.3 Measure pause duration from when the pause began, not from
       `lastTurn`.** `Resume()` should also schedule the next change one full
       interval ahead, so the picture doesn't flip immediately.
-- [ ] **1.4 Guard `GoUp` and `GoDown` against an empty history.** Also decide
+- [x] **1.4 Guard `GoUp` and `GoDown` against an empty history.** Also decide
       whether Up/Down should overwrite history, because today Left can't
       return to the original picture.
-- [ ] **1.5 Make Ctrl+C copy the right monitor's picture.** It currently copies
+- [x] **1.5 Make Ctrl+C copy the right monitor's picture.** It currently copies
       the next monitor's picture and crashes if that bitmap is null or the
       clipboard is locked.
-- [ ] **1.6 Make the overlay label show the picture on its own form.** It
+- [x] **1.6 Make the overlay label show the picture on its own form.** It
       currently shows `viewModel.CurrentPicture`, which can be another
       monitor's picture, or null.
-- [ ] **1.7 Skip zero-size panels in `DrawMe`, and clamp the scaled size to at
+- [x] **1.7 Skip zero-size panels in `DrawMe`, and clamp the scaled size to at
       least 1×1** (needed for extreme panoramas).
-- [ ] **1.8 Make the picture-folder scan robust.** Wrap each directory in its
+- [x] **1.8 Make the picture-folder scan robust.** Wrap each directory in its
       own try/catch so one unreadable folder doesn't abort the whole tree, and
       skip reparse points to avoid junction loops. Log errors instead of
       calling `MessageBox` from a pool thread. **(verified)**
-- [ ] **1.9 Fix the recent-pictures hints.** Check `File.Exists` before adding
+- [x] **1.9 Fix the recent-pictures hints.** Check `File.Exists` before adding
       a hint (this fixes the TODO "moved folder still loads old pictures"
       bug). Make the lookup case-insensitive, and sort each folder's pictures
       by name. **(verified)**
-- [ ] **1.10 Lock `PictureFolder` reads, and use `Picture.Index`.** The UI
+- [x] **1.10 Lock `PictureFolder` reads, and use `Picture.Index`.** The UI
       thread currently races the scan threads, and `FindIndex` is O(n).
-- [ ] **1.11 Fix argument parsing.** Handle `/p:hwnd`, `/c:hwnd`, and a
+- [x] **1.11 Fix argument parsing.** Handle `/p:hwnd`, `/c:hwnd`, and a
       missing or bad hwnd. Use `TryParse` and `ToLowerInvariant`, and only
       start the repository scan in viewer modes, not for `/c`.
-- [ ] **1.12 Fix keyboard modifiers.** Read `Control.ModifierKeys` instead of
+- [x] **1.12 Fix keyboard modifiers.** Read `Control.ModifierKeys` instead of
       tracking key up/down (a lost key-up leaves Shift "stuck"). Remove the
       `(int)msg.WParam` cast, which can overflow on 64-bit. Ignore auto-repeat
       on Space and P.
-- [ ] **1.13 Narrow `PanelAction`'s catch-all to expected image-load errors.**
-- [ ] **1.14 Delete the dead `ObservableList<T>` from `SettingsForm.cs`.**
+- [x] **1.13 Narrow `PanelAction`'s catch-all to expected image-load errors.**
+- [x] **1.14 Delete the dead `ObservableList<T>` from `SettingsForm.cs`.**
+
+*Phase 1 done notes:*
+- 1.3: when a pause **times out**, the next picture comes right away (it has
+  already been on screen for the whole pause). A **manual** resume (Space or
+  the Resume button) waits a full interval. The rules live in
+  `PlaybackController` and are covered by tests.
+- 1.4: per D4, Up/Down browse from the current picture and never modify
+  history. Left/Right still walk the history.
+- 1.10: deviation. Pictures are kept **sorted by name** (1.9), so an index
+  stored on `Picture` would go stale when pictures are inserted.
+  `PictureFolder` uses a binary search under a lock instead, and
+  `Picture.Index` is removed.
+- 1.11: `/p` without a usable handle logs and exits instead of crashing. `/c`
+  uses the `/c:HWND` owner window.
+- `Settings.cs` (static, read the registry in a static constructor) is
+  replaced by `ISettingsStore`/`RegistrySettingsStore`. It still uses the
+  legacy versioned key; 3.5 moves it.
+- 2.1 is partly done early: `DrawMe` now disposes its `Graphics`.
 
 ## Phase 2: Resource leaks and image loading
 
