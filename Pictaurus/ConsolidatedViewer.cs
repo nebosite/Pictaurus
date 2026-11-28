@@ -30,7 +30,7 @@ namespace Pictaurus
             _settings = settings;
             BackgroundColor = Color.Black;
             _timer.Tick += TimerTick;
-            _timer.Interval = 200;
+            _timer.Interval = 500; // only compares times; slower ticks save battery
             _timer.Enabled = true;
         }
 
@@ -128,6 +128,13 @@ namespace Pictaurus
                     Application.Exit();
                     break;
             }
+        }
+
+        /// <summary>A click or tap on a screen: pause, showing the Resume and Close buttons.</summary>
+        internal void OnUserInteraction()
+        {
+            _playback.OnUserInteraction();
+            SetFormsPaused(true);
         }
 
         /// <summary>The Resume button was pressed.</summary>

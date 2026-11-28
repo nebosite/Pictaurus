@@ -1,97 +1,96 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Windows.Forms;
 using System.Runtime.InteropServices;
-using System.Diagnostics;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 
 namespace Pictaurus
 {
-
+    /// <summary>One borderless window per monitor (or the little control-panel preview).</summary>
     internal partial class ScreenForm : Form, IMessageFilter
     {
-        #region Preview API's
+        const int GWL_STYLE = -16;
+        const int WS_CHILD = 0x40000000;
+        const int WS_POPUP = unchecked((int)0x80000000);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct RECT
+        {
+            public int Left, Top, Right, Bottom;
+        }
 
         [DllImport("user32.dll")]
         static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
 
         [DllImport("user32.dll")]
-        static extern int SetWindowLong(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+        static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [DllImport("user32.dll")]
         static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
         [DllImport("user32.dll")]
-        static extern bool GetClientRect(IntPtr hWnd, out Rectangle lpRect);
+        static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
 
-
-        #endregion
-
-        bool IsPreviewMode = false;
-        ConsolidatedViewer _masterViewer;
-
-        public bool IsPaused => buttonResume.Visible;
+        readonly ConsolidatedViewer _masterViewer;
+        readonly Rectangle _targetBounds;
+        readonly bool _isPreview;
 
         public Panel DisplayPanel { get { return displayPanel; } }
 
-        internal ScreenForm(Rectangle bounds, ConsolidatedViewer masterViewer)
+        /// <summary>A full-screen window covering the given monitor bounds (in physical pixels).</summary>
+        internal ScreenForm(Rectangle bounds, ConsolidatedViewer masterViewer, bool topMost)
         {
             _masterViewer = masterViewer;
-            SetupScreenSaver();
+            _targetBounds = bounds;
             InitializeComponent();
-            this.Bounds = bounds;
-            Application.AddMessageFilter(this);
-            this.FormClosed += (s, e) => Application.RemoveMessageFilter(this); 
-        }
-
-        internal ScreenForm(IntPtr PreviewHandle, ConsolidatedViewer masterViewer)
-        {
-            _masterViewer = masterViewer;
-            InitializeComponent();
-            //set the preview window as the parent of this window  
-            SetParent(this.Handle, PreviewHandle);
-
-            //make this a child window, so when the select screensaver dialog closes, this will also close  
-            SetWindowLong(this.Handle, -16, new IntPtr(GetWindowLong(this.Handle, -16) | 0x40000000));
-
-            //set our window's size to the size of our window's new parent  
-            Rectangle ParentRect;
-            GetClientRect(PreviewHandle, out ParentRect);
-            this.Size = ParentRect.Size;
-
-            //set our location at (0, 0)  
-            this.Location = new Point(0, 0);
-
-            IsPreviewMode = true;
-            buttonClose.Visible = false;
-        }
-
-        private void SetupScreenSaver()
-        {
-            // Use double buffering to improve drawing performance  
-            //this.SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
-            // Capture the mouse  
-            this.Capture = true;
-
-            // Set the application to full screen mode and hide the mouse  
-            //Cursor.Hide();
-            //Bounds = Screen.PrimaryScreen.Bounds;
-            //WindowState = FormWindowState.Maximized;
-            WindowState = FormWindowState.Normal;
+            StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             DoubleBuffered = true;
-            //BackgroundImageLayout = ImageLayout.Stretch;
-        } 
+            TopMost = topMost;
+            Bounds = bounds;
+            Application.AddMessageFilter(this);
+            FormClosed += (s, e) => Application.RemoveMessageFilter(this);
+        }
 
+        /// <summary>A child window filling the control panel's preview box.</summary>
+        internal ScreenForm(IntPtr previewWindow, ConsolidatedViewer masterViewer)
+        {
+            _masterViewer = masterViewer;
+            _isPreview = true;
+            InitializeComponent();
+            buttonClose.Visible = false;
+            ShowInTaskbar = false;
+
+            // As a child of the preview box, this window is destroyed when the dialog closes.
+            SetParent(Handle, previewWindow);
+            SetWindowLong(Handle, GWL_STYLE, (GetWindowLong(Handle, GWL_STYLE) | WS_CHILD) & ~WS_POPUP);
+
+            RECT parent;
+            GetClientRect(previewWindow, out parent);
+            Location = Point.Empty;
+            Size = new Size(parent.Right - parent.Left, parent.Bottom - parent.Top);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (!_isPreview) Bounds = _targetBounds;
+        }
+
+        /// <summary>
+        /// Moving onto a monitor with a different scale makes Windows resize the window.
+        /// The window must cover the monitor exactly, so put the bounds back.
+        /// </summary>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            if (!_isPreview) Bounds = _targetBounds;
+        }
+
+        /// <summary>A click, or a tap on a touch screen, enters interaction mode (paused, buttons showing).</summary>
         private void ScreenForm_MouseClick(object sender, MouseEventArgs e)
         {
-            //Application.Exit();
+            if (!_isPreview) _masterViewer.OnUserInteraction();
         }
 
         private void displayPanel_Paint(object sender, PaintEventArgs e)
@@ -101,12 +100,11 @@ namespace Pictaurus
 
         private void displayPanel_MouseClick(object sender, MouseEventArgs e)
         {
-            //Application.Exit();
+            if (!_isPreview) _masterViewer.OnUserInteraction();
         }
 
         private void ScreenForm_KeyDown(object sender, KeyEventArgs e)
         {
-            //_masterViewer.KeyDown(sender, e);
         }
 
         private void buttonClose_Click(object sender, EventArgs e)
@@ -117,16 +115,8 @@ namespace Pictaurus
 
         private void ScreenForm_Load(object sender, EventArgs e)
         {
-            if (_masterViewer == null)
-            {
-                MessageBox.Show("Unable to set up display correctly.");
-                Application.Exit();
-            }
-            else
-            {
-                _masterViewer.AddForm(this);
-                _masterViewer.BackgroundColor = this.BackColor;
-            }
+            _masterViewer.AddForm(this);
+            _masterViewer.BackgroundColor = BackColor;
         }
 
         const int WM_KEYDOWN = 0x0100;

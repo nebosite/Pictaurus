@@ -41,6 +41,21 @@ namespace Pictaurus.Tests
         }
 
         [TestMethod]
+        public void Scan_AcceptsGdiPlusFormats_ButNotHeicOrWebp()
+        {
+            var fs = new FakeFileSystem();
+            foreach (string ext in new[] { "jpg", "jpeg", "jpe", "png", "bmp", "gif", "tif", "tiff", "heic", "webp" })
+            {
+                fs.AddFile(@"C:\Pics\photo." + ext);
+            }
+            var repository = new PictureRepository(fs);
+
+            repository.Scan(@"C:\Pics");
+
+            Assert.AreEqual(8, repository.Count);
+        }
+
+        [TestMethod]
         public void Scan_UnreadableSubfolder_IsSkippedAndSiblingsStillScanned()
         {
             var fs = new FakeFileSystem()

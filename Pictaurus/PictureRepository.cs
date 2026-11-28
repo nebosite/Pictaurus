@@ -13,7 +13,11 @@ namespace Pictaurus
     internal class PictureRepository : IPictureSource
     {
         static readonly HashSet<string> SupportedExtensions =
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".bmp", ".png" };
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                // Formats GDI+ decodes on every Windows machine. HEIC/WebP are out of scope (decision D2).
+                ".jpg", ".jpeg", ".jpe", ".png", ".bmp", ".gif", ".tif", ".tiff"
+            };
 
         readonly IFileSystem _fileSystem;
         readonly Random _random;

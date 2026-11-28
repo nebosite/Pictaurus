@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace Pictaurus
 {
@@ -24,7 +25,8 @@ namespace Pictaurus
             Application.SetCompatibleTextRenderingDefault(false);
 
             CommandLine commandLine = CommandLine.Parse(args);
-            var settings = new RegistrySettingsStore(RegistrySettingsStore.LegacyKeyPath);
+            var settings = new RegistrySettingsStore();
+            settings.MigrateFromLegacy();
 
             switch (commandLine.Mode)
             {
@@ -68,7 +70,7 @@ namespace Pictaurus
         {
             ConsolidatedViewer viewer = CreateViewer(settings);
             var form = new ScreenForm(previewWindow, viewer);
-            viewer.Init();
+            form.Shown += (s, e) => viewer.Init(); // the form registers itself with the viewer on Load
             Application.Run(form);
         }
 
@@ -77,10 +79,26 @@ namespace Pictaurus
             ConsolidatedViewer viewer = CreateViewer(settings);
             foreach (Screen screen in Screen.AllScreens)
             {
-                new ScreenForm(screen.Bounds, viewer).Show();
+                new ScreenForm(screen.Bounds, viewer, topMost: true).Show();
             }
             viewer.Init();
-            Application.Run();
+
+            // Docking, undocking or changing resolution leaves the windows at stale bounds: just exit.
+            EventHandler onDisplayChange = (s, e) =>
+            {
+                Log.Info("Display settings changed; exiting");
+                viewer.SaveState();
+                Application.Exit();
+            };
+            SystemEvents.DisplaySettingsChanged += onDisplayChange;
+            try
+            {
+                Application.Run();
+            }
+            finally
+            {
+                SystemEvents.DisplaySettingsChanged -= onDisplayChange;
+            }
         }
 
         /// <summary>Two small windows on a secondary monitor (or the primary if there's only one).</summary>
@@ -90,8 +108,8 @@ namespace Pictaurus
             Rectangle area = screen.Bounds;
             ConsolidatedViewer viewer = CreateViewer(settings);
 
-            new ScreenForm(new Rectangle(area.X + area.Width / 4, area.Y + area.Height / 8, area.Width / 3, area.Height / 3), viewer).Show();
-            new ScreenForm(new Rectangle(area.X + area.Width / 4, area.Y + area.Height / 2, area.Width / 3, area.Height / 3), viewer).Show();
+            new ScreenForm(new Rectangle(area.X + area.Width / 4, area.Y + area.Height / 8, area.Width / 3, area.Height / 3), viewer, topMost: false).Show();
+            new ScreenForm(new Rectangle(area.X + area.Width / 4, area.Y + area.Height / 2, area.Width / 3, area.Height / 3), viewer, topMost: false).Show();
 
             viewer.Init();
             Application.Run();

@@ -1,6 +1,6 @@
 # Pictaurus — project guide for Claude
 
-Pictaurus is a Windows screensaver (WinForms, .NET Framework 4.7.2) whose North
+Pictaurus is a Windows screensaver (WinForms, .NET Framework 4.8.1, SDK-style AnyCPU project) whose North
 Star is **helping the owner view and interact with a very large personal photo
 collection**. It runs unattended on several different Windows 10/11 machines,
 so a crash, a hang, or a memory leak is a real failure. There is no one around
@@ -13,13 +13,17 @@ before starting work, and tick items off there as they land.
 
 | Path | What it is |
 |---|---|
-| `Pictaurus/Program.cs` | Entry point; parses the screensaver args `/s`, `/p <hwnd>`, `/c`, `/d` |
-| `Pictaurus/ScreenForm.cs` | One borderless form per monitor; drawing and input |
-| `Pictaurus/ConsolidatedViewer.cs` | Coordinates all screens: timing, pause, and key commands |
-| `Pictaurus/PictureRepository.cs` | Scans the picture folders (singleton, loads in background) |
-| `Pictaurus/PictureViewModel.cs` | Navigation state (next, previous, up/down folder) |
-| `Pictaurus/Settings*.cs` | Persisted settings and the `/c` config dialog |
-| `Pictaurus.Tests/` | Unit tests (see Testing). Create it if it does not exist yet. |
+| `Pictaurus/Program.cs` | Entry point and composition root (wires the classes below) |
+| `Pictaurus/CommandLine.cs` | Parses `/s`, `/p <hwnd>`, `/p:hwnd`, `/c[:hwnd]`, `/d` |
+| `Pictaurus/ScreenForm.cs` | One borderless form per monitor (or the preview child); async picture loading, input |
+| `Pictaurus/ConsolidatedViewer.cs` | Coordinates all screens: round-robin advance, key commands, drawing |
+| `Pictaurus/PlaybackController.cs` | Pure pause/resume/dwell timing rules (uses `IClock`) |
+| `Pictaurus/PictureViewModel.cs` | Navigation: Left/Right through history, Up/Down within a folder |
+| `Pictaurus/PictureRepository.cs` | Background scan of the picture folders (uses `IFileSystem`) |
+| `Pictaurus/ImageLoader.cs` | Lock-free, validated, screen-sized, EXIF-upright decoding |
+| `Pictaurus/RegistrySettingsStore.cs` | Settings in `HKCU\Software\Pictaurus`, plus legacy migration |
+| `Pictaurus/Log.cs` | File log at `%LocalAppData%\Pictaurus\log.txt` |
+| `Pictaurus.Tests/` | MSTest unit tests, with fakes in `Fakes/` |
 
 ## Build, test, and run
 
@@ -58,8 +62,13 @@ on someone else's machine.
 
 ## Testing approach
 
-- Test project: `Pictaurus.Tests`, an SDK-style project targeting `net472`
+- Test project: `Pictaurus.Tests`, an SDK-style project targeting `net481`
   with MSTest, referencing the app project. Run it with `dotnet test`.
+  `TestAssemblySetup` redirects `Log` to a temp file for the whole run.
+- Some behaviour can only be proven in the real exe, not in the test host:
+  for example, long paths (the test host uses legacy path handling), DPI,
+  touch, and preview parenting. Verify those by driving `Pictaurus.exe` and say
+  in the commit how you did it.
 - **Push logic out of the forms.** Anything worth testing (argument parsing,
   navigation, shuffle/no-repeat ordering, pause/resume timing, layout maths,
   EXIF orientation mapping, settings round-trip) belongs in plain classes that
@@ -87,8 +96,10 @@ on someone else's machine.
 - **Touch UI controls only on the UI thread.** Background work marshals back
   with `Invoke`/`BeginInvoke`, and shared state needs a lock.
 - No empty `catch` blocks. Catch the specific exception, and log it.
-- Keep the C# language version compatible with the project (`LangVersion` 7.3)
-  unless the plan says we are migrating.
+- Keep the C# language version compatible with the project (`LangVersion` 7.3).
+- Exception filters (`catch (Exception e) when (...)`) are the pattern for "the
+  few exception types this operation can throw". A bare `catch (Exception)` is
+  only acceptable at a thread boundary, and it must log.
 
 ## Windows compatibility checklist
 

@@ -58,7 +58,7 @@ namespace Pictaurus.Tests
         {
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(_keyPath))
             {
-                key.SetValue("FolderList", @";C:\Pics;; ;D:\More;");
+                key.SetValue("Folders", new[] { "", @"C:\Pics", " ", @"D:\More" }, RegistryValueKind.MultiString);
             }
 
             CollectionAssert.AreEqual(new[] { @"C:\Pics", @"D:\More" }, _store.LoadFolders().ToArray());
@@ -69,10 +69,75 @@ namespace Pictaurus.Tests
         {
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(_keyPath))
             {
-                key.SetValue("FolderList", 42, RegistryValueKind.DWord);
+                key.SetValue("Folders", 42, RegistryValueKind.DWord);
             }
 
             Assert.AreEqual(1, _store.LoadFolders().Count);
+        }
+
+        [TestMethod]
+        public void Folders_WithSemicolonInPath_RoundTrip()
+        {
+            _store.SaveFolders(new[] { @"C:\Odd;Name", @"D:\Pics" });
+
+            CollectionAssert.AreEqual(new[] { @"C:\Odd;Name", @"D:\Pics" }, _store.LoadFolders().ToArray());
+        }
+
+        [TestMethod]
+        public void MigrateFromLegacy_CopiesNewestVersionsSettings()
+        {
+            string legacy = _keyPath + @"\Legacy";
+            WriteLegacy(legacy + @"\1.0.10.0", @"C:\Newest", new[] { @"C:\Newest\n.jpg" });
+            WriteLegacy(legacy + @"\1.0.2.0", @"C:\Pics;;D:\More", new[] { @"C:\Pics\a.jpg" });
+
+            _store.MigrateFromLegacy(legacy);
+
+            CollectionAssert.AreEqual(new[] { @"C:\Newest" }, _store.LoadFolders().ToArray(),
+                "1.0.10 is newer than 1.0.2 (compared as versions, not strings)");
+            CollectionAssert.AreEqual(new[] { @"C:\Newest\n.jpg" }, _store.LoadRecentPictures().ToArray());
+        }
+
+        [TestMethod]
+        public void MigrateFromLegacy_SplitsSemicolonListAndDropsBlanks()
+        {
+            string legacy = _keyPath + @"\Legacy";
+            WriteLegacy(legacy + @"\1.0.2.0", @"C:\Pics;;D:\More;", new string[0]);
+
+            _store.MigrateFromLegacy(legacy);
+
+            CollectionAssert.AreEqual(new[] { @"C:\Pics", @"D:\More" }, _store.LoadFolders().ToArray());
+        }
+
+        [TestMethod]
+        public void MigrateFromLegacy_DoesNotOverwriteExistingSettings()
+        {
+            string legacy = _keyPath + @"\Legacy";
+            WriteLegacy(legacy + @"\1.0.2.0", @"C:\Old", new string[0]);
+            _store.SaveFolders(new[] { @"E:\Current" });
+
+            _store.MigrateFromLegacy(legacy);
+
+            CollectionAssert.AreEqual(new[] { @"E:\Current" }, _store.LoadFolders().ToArray());
+        }
+
+        [TestMethod]
+        public void MigrateFromLegacy_NoLegacyKey_DoesNothing()
+        {
+            _store.MigrateFromLegacy(_keyPath + @"\Missing");
+
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(_keyPath))
+            {
+                Assert.IsNull(key?.GetValue("Folders"));
+            }
+        }
+
+        static void WriteLegacy(string path, string folderList, string[] recent)
+        {
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(path))
+            {
+                key.SetValue("FolderList", folderList);
+                key.SetValue("RecentPictures", recent, RegistryValueKind.MultiString);
+            }
         }
 
         [TestMethod]

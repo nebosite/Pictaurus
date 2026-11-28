@@ -11,7 +11,8 @@ namespace Pictaurus
         /// <summary>How long a picture you navigated to stays up before the slideshow resumes.</summary>
         public static readonly TimeSpan DwellAfterNavigation = TimeSpan.FromSeconds(8);
         public static readonly TimeSpan SoftPause = TimeSpan.FromMinutes(2);
-        public static readonly TimeSpan HardPause = TimeSpan.FromHours(2);
+        /// <summary>Capped so a still image doesn't sit on an OLED screen for hours.</summary>
+        public static readonly TimeSpan HardPause = TimeSpan.FromMinutes(30);
 
         readonly IClock _clock;
         readonly TimeSpan _advanceInterval;
@@ -51,6 +52,16 @@ namespace Pictaurus
         {
             if (IsPaused) _resumeAt = _clock.Now + _pauseLength;
             else PauseFor(DwellAfterNavigation);
+        }
+
+        /// <summary>
+        /// A click or tap: enter interaction mode (a soft pause, so the Resume and Close buttons
+        /// stay up long enough to use). An existing pause is extended by its own length.
+        /// </summary>
+        public void OnUserInteraction()
+        {
+            if (IsPaused) _resumeAt = _clock.Now + _pauseLength;
+            else PauseFor(SoftPause);
         }
 
         /// <summary>Space (soft) or P (hard) toggles between paused and running.</summary>

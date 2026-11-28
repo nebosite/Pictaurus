@@ -155,6 +155,36 @@ namespace Pictaurus.Tests
         }
 
         [TestMethod]
+        public void OnUserInteraction_EntersSoftPause()
+        {
+            _playback.OnUserInteraction();
+
+            Assert.IsTrue(_playback.IsPaused);
+            _clock.Advance(PlaybackController.SoftPause - TimeSpan.FromSeconds(1));
+            Assert.IsFalse(_playback.CheckAutoResume(), "buttons must stay up long enough to tap");
+            _clock.AdvanceSeconds(2);
+            Assert.IsTrue(_playback.CheckAutoResume());
+        }
+
+        [TestMethod]
+        public void OnUserInteraction_WhilePaused_ExtendsPause()
+        {
+            _playback.OnUserInteraction();
+            _clock.AdvanceSeconds(100);
+
+            _playback.OnUserInteraction();
+            _clock.AdvanceSeconds(100);
+
+            Assert.IsFalse(_playback.CheckAutoResume());
+        }
+
+        [TestMethod]
+        public void HardPause_IsCappedAtThirtyMinutes()
+        {
+            Assert.AreEqual(TimeSpan.FromMinutes(30), PlaybackController.HardPause);
+        }
+
+        [TestMethod]
         public void IsAdvanceDue_FalseWhilePaused()
         {
             _playback.AdvanceImmediately();

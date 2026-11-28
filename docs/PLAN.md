@@ -117,39 +117,78 @@ follows the CLAUDE.md ethic: write a failing test, fix the code, then run
 
 ## Phase 3: Windows device compatibility
 
-- [ ] **3.1 Make the app DPI-aware.** Add an `app.manifest` with PerMonitorV2,
+- [x] **3.1 Make the app DPI-aware.** Add an `app.manifest` with PerMonitorV2,
       and set `EnableWindowsFormsHighDpiAutoResizing`. Without this, scaled
       (125–200%) or mixed-DPI monitors may be only partly covered or blurry.
-- [ ] **3.2 Fix form placement.** Set `StartPosition = Manual` and
+- [x] **3.2 Fix form placement.** Set `StartPosition = Manual` and
       `TopMost = true`, and set `Bounds` after the handle exists. Test with a
       monitor to the left of or above the primary (negative coordinates).
-- [ ] **3.3 Fix preview mode.** Use a real `RECT` struct for `GetClientRect`,
+- [x] **3.3 Fix preview mode.** Use a real `RECT` struct for `GetClientRect`,
       clear `WS_POPUP`, and show the form. Consider a lightweight preview
       instead of a full scan.
-- [ ] **3.4 Exit on `DisplaySettingsChanged`** (when a laptop is docked or
+- [x] **3.4 Exit on `DisplaySettingsChanged`** (when a laptop is docked or
       undocked mid-run).
-- [ ] **3.5 Store settings under a fixed key.** `UserAppDataRegistry` includes
+- [x] **3.5 Store settings under a fixed key.** `UserAppDataRegistry` includes
       the assembly version, so every version bump silently wipes the settings.
       Move to `HKCU\Software\Pictaurus` (store folders as a multi-string value,
       filter empty entries, and migrate the old values once), or to a JSON
       file in `%AppData%`.
-- [ ] **3.6 Handle OneDrive and network folders.** Skip or defer
+- [x] **3.6 Handle OneDrive and network folders.** Skip or defer
       Files-On-Demand placeholders (`RECALL_ON_DATA_ACCESS`) and offline
       shares, so they don't stall the UI thread. Enable long-path support in
       `app.config`.
-- [ ] **3.7 Widen the image formats.** Add `.jpeg`, `.jpe`, `.gif`, `.tif`,
+- [x] **3.7 Widen the image formats.** Add `.jpeg`, `.jpe`, `.gif`, `.tif`,
       and `.tiff` now. HEIC and WebP (phone photos) would need WIC decoding
       through installed codecs, which is a separate decision and is listed
       under Decisions needed.
-- [ ] **3.8 Fix packaging.** Retarget to .NET Framework 4.8, which ships with
+- [x] **3.8 Fix packaging.** Retarget to .NET Framework 4.8, which ships with
       every Windows 10 (1903+) and 11 machine. Build AnyCPU with
       `Prefer32Bit=false`, so ARM64 and x64 run natively. Add a post-build
       step that produces `Pictaurus.scr`, and update the README deploy steps.
       Drop the unused `Facebook` package.
-- [ ] **3.9 Save power on battery.** Lengthen the 200 ms timer tick, and cap
+- [x] **3.9 Save power on battery.** Lengthen the 200 ms timer tick, and cap
       the 2-hour hard pause (an OLED burn-in risk).
 
+*Phase 3 done notes:*
+- 3.1: DPI awareness is `PerMonitorV2`, set in `app.config` (the documented
+  WinForms 4.7+ way), with a Windows 10/11 `supportedOS` entry in
+  `app.manifest`. **Not checkable on this machine** (one 4K monitor at 100%).
+  Manual check: run `/s` on a scaled laptop and on a mixed-DPI desk setup, and
+  confirm every monitor is fully covered.
+- 3.2: windows use `StartPosition=Manual`, and `TopMost` in `/s` only. Bounds
+  are re-applied on Shown and on `DpiChanged`. Manual check: a monitor at
+  negative coordinates.
+- 3.3: preview uses a real `RECT`, clears `WS_POPUP`, and initializes on
+  Shown. Verified by hosting it in a 152×112 window: the photo draws and the
+  process exits when the host closes.
+- 3.5: settings live in `HKCU\Software\Pictaurus` as multi-string values. The
+  newest `Mightybits\Pictaurus\<version>` key is migrated once and left in
+  place. Verified on this machine: the folders and 30 recents migrated.
+- 3.6: no files are skipped. Phase 2's background loading already stops
+  OneDrive and network files from blocking the UI, and skipping cloud-only
+  placeholders would hide whole OneDrive libraries. Long paths are enabled
+  explicitly in `app.config`, plus `longPathAware` in the manifest. Verified
+  by driving the real exe against a picture at a 353-character path. The test
+  host can't run that test because it uses legacy path handling.
+- 3.8: the app is now an SDK-style project targeting **net481** (decision
+  D3). The reference assemblies come from NuGet, so no targeting pack is
+  needed. The build is AnyCPU with `Prefer32Bit=false`, and a post-build step
+  writes `Pictaurus.scr` and `Pictaurus.scr.config`. The x86 solution
+  platforms and the Facebook package are removed, and the README is updated.
+- 3.9: the timer tick is now 500 ms, and the hard pause is capped at 30
+  minutes.
+- D1: tapping or clicking a picture enters interaction mode: a 2-minute soft
+  pause showing the caption and the Resume and Close buttons. Those buttons
+  are touch-sized (44 px at 100%, and they scale with DPI). Close is always
+  visible, as it was before. Verified with real injected **touch** input
+  (`InjectTouchInput`): a tap entered interaction mode, and tapping X exited
+  with code 0.
+
 ## Phase 4: Testability refactors (do alongside the phases above)
+
+*Done alongside Phases 1–3:* all five seams exist (`IStateStore` is named
+`ISettingsStore`), and all ten tests below are written, along with others.
+106 tests in total.
 
 Introduce these seams only as tests need them:
 
@@ -173,7 +212,7 @@ Tests to write first, in order:
 9. Resume schedules the next change
 10. Scan skips unreadable folders and dedupes by case
 
-## Decisions needed (owner)
+## Decisions (owner) — all resolved and applied
 
 - **D1. Exit behaviour.** Today the saver exits only on Esc or the Close
   button, which is deliberate so you can browse photos. On touch-only tablets
