@@ -304,3 +304,6 @@ Tests to write first, in order:
       Live note: the owner was using the mouse throughout the check, which
       correctly kept everything visible, so the hide itself was confirmed
       by the unit tests rather than on screen.
+- [x] **7.5 Arrow keys pause like Space.** Navigating by hand now starts the
+      same 2-minute pause (it was 8 seconds). A pause already running (such as
+      P's 30 minutes) restarts at its own length instead of toggling off.

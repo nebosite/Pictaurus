@@ -4,6 +4,9 @@ Newest release first. The app shows this list when you click the version in the
 lower-right corner. Keep the newest heading in step with
 `Pictaurus/Properties/AssemblyInfo.cs` (a unit test checks).
 
+## 2.1.1 - 2026-11-30
+- Moving through pictures with the arrow keys now pauses for 2 minutes, the same as Space (it was 8 seconds).
+
 ## 2.1.0 - 2026-11-28
 - While paused, the file name now sits on a see-through dark band, with the date taken, GPS location, size on disk and resolution underneath.
 - Type a description for a JPEG or TIFF photo right there. It's saved into the photo itself (the standard EXIF description that other apps read) without changing the picture.

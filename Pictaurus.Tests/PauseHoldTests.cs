@@ -41,7 +41,7 @@ namespace Pictaurus.Tests
         public void RemainingPause_StillPausedUntilItReachesZero()
         {
             _playback.OnUserNavigated();
-            _clock.Advance(PlaybackController.DwellAfterNavigation - TimeSpan.FromMilliseconds(1));
+            _clock.Advance(PlaybackController.SoftPause - TimeSpan.FromMilliseconds(1));
 
             Assert.IsFalse(_playback.CheckAutoResume());
             Assert.IsTrue(_playback.RemainingPause > TimeSpan.Zero);

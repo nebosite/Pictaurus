@@ -8,8 +8,6 @@ namespace Pictaurus
     /// </summary>
     internal class PlaybackController
     {
-        /// <summary>How long a picture you navigated to stays up before the slideshow resumes.</summary>
-        public static readonly TimeSpan DwellAfterNavigation = TimeSpan.FromSeconds(8);
         public static readonly TimeSpan SoftPause = TimeSpan.FromMinutes(2);
         /// <summary>Capped so a still image doesn't sit on an OLED screen for hours.</summary>
         public static readonly TimeSpan HardPause = TimeSpan.FromMinutes(30);
@@ -18,7 +16,7 @@ namespace Pictaurus
         readonly TimeSpan _advanceInterval;
         DateTime _nextAdvance;
         DateTime _resumeAt;
-        TimeSpan _pauseLength = DwellAfterNavigation;
+        TimeSpan _pauseLength = SoftPause;
         bool _held;
 
         public PlaybackController(IClock clock, TimeSpan advanceInterval)
@@ -60,14 +58,12 @@ namespace Pictaurus
         }
 
         /// <summary>
-        /// The user moved to a picture by hand. A running slideshow pauses briefly so they can
-        /// look at it. An existing pause is extended by its own length.
+        /// The user moved to a picture by hand: pause just as Space does (a soft pause). An
+        /// existing pause is extended by its own length.
         /// </summary>
         public void OnUserNavigated()
         {
-            if (_held) return;
-            if (IsPaused) _resumeAt = _clock.Now + _pauseLength;
-            else PauseFor(DwellAfterNavigation);
+            OnUserInteraction();
         }
 
         /// <summary>
@@ -134,7 +130,7 @@ namespace Pictaurus
         {
             IsPaused = false;
             _held = false;
-            _pauseLength = DwellAfterNavigation;
+            _pauseLength = SoftPause;
         }
     }
 }

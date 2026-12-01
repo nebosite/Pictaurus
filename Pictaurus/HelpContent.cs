@@ -18,6 +18,7 @@ KEYBOARD
     ←  →      Back and forward through the pictures you've seen
     ↑  ↓      Previous and next picture in the same folder
               (hold Shift to move 10 at a time)
+              The arrow keys also pause for 2 minutes, like Space
     Space     Pause for 2 minutes (press again to resume)
     P         Pause for 30 minutes
     Tab       Thumbnails of recently seen pictures; click one to show it again

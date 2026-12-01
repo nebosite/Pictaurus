@@ -40,18 +40,18 @@ namespace Pictaurus.Tests
         }
 
         [TestMethod]
-        public void OnUserNavigated_PausesForDwellThenAutoResumesAndAdvances()
+        public void OnUserNavigated_PausesLikeSpaceThenAutoResumesAndAdvances()
         {
             _playback.OnUserNavigated();
             Assert.IsTrue(_playback.IsPaused);
 
-            _clock.AdvanceSeconds(7.9);
+            _clock.Advance(PlaybackController.SoftPause - TimeSpan.FromSeconds(0.1));
             Assert.IsFalse(_playback.CheckAutoResume());
 
             _clock.AdvanceSeconds(0.2);
             Assert.IsTrue(_playback.CheckAutoResume());
             Assert.IsFalse(_playback.IsPaused);
-            Assert.IsTrue(_playback.IsAdvanceDue, "picture was shown for the whole dwell, so advance right away");
+            Assert.IsTrue(_playback.IsAdvanceDue, "picture was shown for the whole pause, so advance right away");
         }
 
         [TestMethod]
@@ -77,28 +77,28 @@ namespace Pictaurus.Tests
         }
 
         [TestMethod]
-        public void AutoResume_AfterSoftPause_ResetsDwellForNextNavigation()
+        public void AutoResume_AfterSoftPause_NextNavigationPausesForTwoMinutes()
         {
-            // Regression: the pause length stayed at 2 minutes after a soft pause timed out.
+            // The pause length must not carry over oddly from a pause that timed out.
             _playback.TogglePause(hard: false);
             _clock.Advance(PlaybackController.SoftPause + TimeSpan.FromSeconds(1));
             Assert.IsTrue(_playback.CheckAutoResume());
 
             _playback.OnUserNavigated();
-            _clock.Advance(PlaybackController.DwellAfterNavigation + TimeSpan.FromSeconds(1));
+            _clock.Advance(PlaybackController.SoftPause + TimeSpan.FromSeconds(1));
 
-            Assert.IsTrue(_playback.CheckAutoResume(), "navigating after an auto-resume pauses only for the dwell");
+            Assert.IsTrue(_playback.CheckAutoResume(), "navigating after an auto-resume pauses for the usual two minutes");
         }
 
         [TestMethod]
-        public void AutoResume_AfterHardPause_ResetsDwellForNextNavigation()
+        public void AutoResume_AfterHardPause_NextNavigationPausesForTwoMinutes()
         {
             _playback.TogglePause(hard: true);
             _clock.Advance(PlaybackController.HardPause + TimeSpan.FromSeconds(1));
             Assert.IsTrue(_playback.CheckAutoResume());
 
             _playback.OnUserNavigated();
-            _clock.Advance(PlaybackController.DwellAfterNavigation + TimeSpan.FromSeconds(1));
+            _clock.Advance(PlaybackController.SoftPause + TimeSpan.FromSeconds(1));
 
             Assert.IsTrue(_playback.CheckAutoResume());
         }
@@ -143,13 +143,13 @@ namespace Pictaurus.Tests
         }
 
         [TestMethod]
-        public void ResumeManually_ResetsDwell()
+        public void ResumeManually_ResetsPauseLength()
         {
             _playback.TogglePause(hard: true);
             _playback.ResumeManually();
 
             _playback.OnUserNavigated();
-            _clock.Advance(PlaybackController.DwellAfterNavigation + TimeSpan.FromSeconds(1));
+            _clock.Advance(PlaybackController.SoftPause + TimeSpan.FromSeconds(1));
 
             Assert.IsTrue(_playback.CheckAutoResume());
         }
